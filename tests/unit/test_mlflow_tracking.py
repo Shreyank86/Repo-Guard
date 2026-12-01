@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-import mlflow
-from mlflow.tracking import MlflowClient
 import pytest
+from mlflow.tracking import MlflowClient
 
 from repoguard.agent.mlflow_tracker import (
     DEFAULT_MLFLOW_URI,
@@ -33,7 +30,9 @@ def test_experiment_mapping_and_run_names() -> None:
     fresh_name = build_run_name("dqn", seed=42, resumed=False, timestamp="20261201_000000")
     assert fresh_name == "dqn_seed42_20261201_000000"
 
-    resumed_name = build_run_name("reinforce", seed=7, resumed=True, start_episode=51, timestamp="20261201_000000")
+    resumed_name = build_run_name(
+        "reinforce", seed=7, resumed=True, start_episode=51, timestamp="20261201_000000"
+    )
     assert resumed_name == "reinforce_seed7_resume_ep51_20261201_000000"
 
 
@@ -45,7 +44,7 @@ def test_unreachable_mlflow_server_fails_clearly() -> None:
 
 
 def test_loss_omitted_until_update_occurs_and_resume_preserves_steps(tmp_path: Path) -> None:
-    """Verify loss omission when loss=None, param filtering, tags, artifacts, and failure closing."""
+    """Verify loss omission when loss=None, param filtering, tags, artifacts, and run completion."""
     db_path = (tmp_path / "test_mlflow.db").as_posix()
     tracking_uri = f"sqlite:///{db_path}"
     artifact_loc = (tmp_path / "mlartifacts").as_uri()
@@ -131,11 +130,17 @@ def test_loss_omitted_until_update_occurs_and_resume_preserves_steps(tmp_path: P
     assert [m.step for m in reward_history] == [1, 2]
 
     top_artifacts = {a.path for a in client.list_artifacts(run_id)}
-    assert {"checkpoints", "training_history", "configuration", "diagnostics"}.issubset(top_artifacts)
+    assert {"checkpoints", "training_history", "configuration", "diagnostics"}.issubset(
+        top_artifacts
+    )
 
 
-def test_end_to_end_train_agent_with_file_mlflow_and_resume(tmp_path: Path) -> None:
+@pytest.mark.integration
+def test_end_to_end_train_agent_with_file_mlflow_and_resume(
+    tmp_path: Path, ci_benchmark_workspace
+) -> None:
     """Execute train_agent.py twice (fresh + resume) against an isolated sqlite:// MLflow URI."""
+    _, _, bench_path, indexes_dir = ci_benchmark_workspace
     db_path = (tmp_path / "test_mlflow.db").as_posix()
     tracking_uri = f"sqlite:///{db_path}"
     artifact_loc = (tmp_path / "mlartifacts").as_uri()
@@ -149,6 +154,8 @@ def test_end_to_end_train_agent_with_file_mlflow_and_resume(tmp_path: Path) -> N
         sys.executable,
         str(ROOT / "scripts/train_agent.py"),
         "--algo", "reinforce",
+        "--benchmark", str(bench_path),
+        "--indexes", str(indexes_dir),
         "--episodes", "2",
         "--save-interval", "2",
         "--checkpoint-dir", str(ckpt_dir),
@@ -166,6 +173,8 @@ def test_end_to_end_train_agent_with_file_mlflow_and_resume(tmp_path: Path) -> N
         sys.executable,
         str(ROOT / "scripts/train_agent.py"),
         "--algo", "reinforce",
+        "--benchmark", str(bench_path),
+        "--indexes", str(indexes_dir),
         "--episodes", "4",
         "--save-interval", "2",
         "--auto-resume",
@@ -191,7 +200,6 @@ def test_end_to_end_train_agent_with_file_mlflow_and_resume(tmp_path: Path) -> N
     assert run2.data.params["resumed"] == "True"
     assert run2.data.params["start_episode"] == "3"
     assert "source_checkpoint" in run2.data.params
-    # Resumed run must log only steps 3 and 4 without duplicating 1 and 2
     assert [m.step for m in client.get_metric_history(run2.info.run_id, "episode_reward")] == [3, 4]
     assert run2.data.metrics["completed_episodes"] == 2.0
     assert "baseline_value" in run2.data.metrics

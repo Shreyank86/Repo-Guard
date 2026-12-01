@@ -5,6 +5,8 @@ import pytest
 
 from repoguard.evaluation.benchmark import BenchmarkCase, load_benchmark
 
+pytestmark = pytest.mark.dvc_data
+
 BENCHMARK = Path(__file__).resolve().parents[2] / "data/questions/phase2_benchmark_v1.jsonl"
 
 

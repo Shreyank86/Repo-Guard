@@ -1,0 +1,179 @@
+name: RepoGuard CI (Stage 1)
+
+on:
+  push:
+    branches: ["main","dev"]
+  pull_request:
+    branches: ["main","dev"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
+jobs:
+  lint-and-static:
+    name: Lint, Syntax & Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      - name: Install lint and static check tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ruff pyyaml pip-audit
+          python -m pip install fastapi "uvicorn[standard]" pydantic pydantic-settings httpx python-multipart numpy
+          python -m pip install -e . --no-deps
+
+      - name: Validate workflow and project YAML configs
+        run: |
+          python -c "
+          from pathlib import Path
+          import yaml
+          files = list(Path('configs').glob('*.yaml')) + [Path('.github/workflows/ci.yml')]
+          for f in files:
+              yaml.safe_load(f.read_text(encoding='utf-8'))
+              print(f'YAML OK: {f}')
+          "
+
+      - name: Check Python syntax (compileall)
+        run: python -m compileall -q src scripts tests
+
+      - name: Check package dependency consistency
+        run: pip check
+
+      - name: Ruff critical checks (syntax & undefined names across repo)
+        run: ruff check --select E9,F63,F7,F82 src/ scripts/ tests/
+
+      - name: Ruff strict check (CI modules & newly added code)
+        run: |
+          ruff check \
+            src/repoguard/agent/mlflow_tracker.py \
+            tests/conftest.py \
+            tests/test_llm.py \
+            tests/unit/test_environment.py \
+            tests/unit/test_benchmark_validation.py \
+            tests/unit/test_mlflow_tracking.py \
+            tests/unit/test_two_process_recovery.py \
+            tests/integration/test_pipeline_integration.py
+
+      - name: Ruff full style & security audit (advisory)
+        continue-on-error: true
+        run: |
+          ruff check src/ scripts/ tests/
+          ruff check --select S src/repoguard
+
+      - name: Python dependency vulnerability audit (advisory)
+        continue-on-error: true
+        run: pip-audit
+
+  unit-tests:
+    name: Layer 1 — Fast Unit Tests (Python ${{ matrix.python-version }})
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      - name: Install CPU PyTorch and project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python -m pip install mlflow
+          python -m pip install -e . --no-deps
+
+      - name: Verify dependency consistency & core imports
+        run: |
+          pip check
+          python -c "import repoguard, torch, transformers, sentence_transformers, mlflow; print('Imports OK:', torch.__version__, transformers.__version__, mlflow.__version__)"
+
+      - name: Run Layer 1 fast unit tests (CPU, deterministic fixtures & mocks)
+        run: |
+          pytest -m "not integration and not dvc_data" -v --tb=short
+
+  integration-tests:
+    name: Layer 2 — Integration & Recovery Tests
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      - name: Install CPU PyTorch and project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python -m pip install mlflow
+          python -m pip install -e . --no-deps
+
+      - name: Run Layer 2 integration tests (no GPU, no live LLM/MLflow server)
+        run: |
+          pytest -m "integration and not dvc_data" -v --tb=short
+
+      - name: Verify CLI entrypoints
+        run: |
+          python scripts/train_agent.py --help > /dev/null
+          python scripts/evaluate_rl.py --help > /dev/null
+          echo "CLI entrypoints OK"
+
+  docker-validation:
+    name: Docker Build Validation
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Dockerfile if present
+        run: |
+          if [ -f Dockerfile ]; then
+            docker build -t repoguard-ci:test -f Dockerfile .
+          elif [ -f deployment/docker/Dockerfile ]; then
+            docker build -t repoguard-ci:test -f deployment/docker/Dockerfile .
+          else
+            echo "INFO: No Dockerfile present in Stage 1 repository; skipping Docker build until Stage 2 deployment."
+          fi
