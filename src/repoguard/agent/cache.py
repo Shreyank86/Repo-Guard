@@ -14,18 +14,21 @@ Backed by SQLite for cross-platform speed, thread safety, and persistence across
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
 import logging
 import sqlite3
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("data/cache")
-DEFAULT_DB_FILE = DEFAULT_CACHE_DIR / "operations.db"
+DEFAULT_DB_FILE = DEFAULT_CACHE_DIR / "operations_v2.db"
+DEFAULT_LEGACY_DB_FILE = DEFAULT_CACHE_DIR / "operations.db"
+CACHE_SCHEMA_VERSION = "v2"
 
 
 class OperationCache:
@@ -40,10 +43,8 @@ class OperationCache:
 
     def _get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=60.0)
-        try:
+        with contextlib.suppress(Exception):
             conn.execute("PRAGMA journal_mode = DELETE")
-        except Exception:
-            pass
         return conn
 
     def _init_db(self) -> None:
@@ -146,6 +147,10 @@ class OperationCache:
 
     def __len__(self) -> int:
         return self.size()
+
+    def __bool__(self) -> bool:
+        """An initialized OperationCache instance is always truthy even when empty."""
+        return True
 
     def stats(self) -> dict[str, Any]:
         """Return cache access statistics and counts by operation type."""

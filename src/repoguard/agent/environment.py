@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 
+
 class Discrete:
     """Discrete action space matching Gymnasium Discrete specification."""
 
@@ -63,16 +64,27 @@ class Env:
     pass
 
 
-from repoguard.agent.action_executor import ActionExecutor, ActionResult
-from repoguard.agent.cache import OperationCache
-from repoguard.evaluation.benchmark import BenchmarkCase
-from repoguard.llm import LLMService
-from repoguard.retrieval.retriever import Retriever
-from repoguard.retrieval.signals import SignalExtractor
-from repoguard.schemas import Evidence, IndexArtifacts, RLAction, StateVector
-from repoguard.verification.claim_extractor import extract_claims
-from repoguard.verification.models import VerdictStatus
-from repoguard.verification.verifier import verify
+from repoguard.agent.action_executor import ActionExecutor, ActionResult  # noqa: E402
+from repoguard.agent.cache import OperationCache  # noqa: E402
+from repoguard.evaluation.benchmark import BenchmarkCase  # noqa: E402
+from repoguard.evaluation.benchmark_scoring import _matches_fact  # noqa: E402
+from repoguard.llm import LLMService  # noqa: E402
+from repoguard.retrieval.retriever import Retriever  # noqa: E402
+from repoguard.retrieval.signals import (  # noqa: E402
+    DEFAULT_MIN_EVIDENCE_SCORE,
+    SignalExtractor,
+    _mentions,
+)
+from repoguard.schemas import (  # noqa: E402
+    Evidence,
+    FreeSignals,
+    IndexArtifacts,
+    RLAction,
+    StateVector,
+)
+from repoguard.verification.claim_extractor import extract_claims  # noqa: E402
+from repoguard.verification.models import VerdictStatus, VerificationResult  # noqa: E402
+from repoguard.verification.verifier import verify  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +96,13 @@ ACTION_LOOKUP = [
     RLAction.ANSWER_WITH_EVIDENCE,
     RLAction.ABSTAIN,
 ]
+
+MAX_ENTROPY_REF = 3.0
+
+
+def normalize_entropy(raw_entropy: float) -> float:
+    """Normalize Shannon entropy (nats) into [0.0, 1.0]."""
+    return float(min(1.0, max(0.0, float(raw_entropy) / MAX_ENTROPY_REF)))
 
 
 class RepoGuardEnv(Env):
@@ -104,12 +123,17 @@ class RepoGuardEnv(Env):
         lambda_min: float = 0.25,
         lambda_max: float = 5.0,
         max_steps: int = 4,
+        max_new_tokens: int = 128,
+        temperature: float = 0.1,
+        top_p: float = 0.95,
+        repetition_penalty: float = 1.05,
     ) -> None:
         super().__init__()
         self.benchmark_cases = benchmark_cases
         self.indexes = indexes
         self.repos_dir = Path(repos_dir) if repos_dir else Path("data/repos")
-        self.llm_service = llm_service or LLMService(mock_mode=True)
+        # Live Qwen is the default; MockLLM must be passed explicitly for tests.
+        self.llm_service = llm_service or LLMService(mock_mode=False)
         self.cache = cache
 
         # Rewards & Cost Hyperparameters (aligned with configs/rl_config.yaml)
@@ -119,6 +143,10 @@ class RepoGuardEnv(Env):
         self.lambda_min = lambda_min
         self.lambda_max = lambda_max
         self.max_steps = max_steps
+        self.max_new_tokens = max_new_tokens
+        self.temperature = temperature
+        self.top_p = top_p
+        self.repetition_penalty = repetition_penalty
 
         # Action and Observation Spaces
         self.action_space = spaces.Discrete(6)
@@ -128,19 +156,123 @@ class RepoGuardEnv(Env):
         self.retrievers: dict[str, Retriever] = {}
         self.signal_extractors: dict[str, SignalExtractor] = {}
         for name, idx in self.indexes.items():
-            retriever = Retriever(idx)
+            repo_root = self.repos_dir / name
+            retriever = Retriever(idx, repo_root=repo_root if repo_root.is_dir() else None)
             self.retrievers[name] = retriever
             self.signal_extractors[name] = SignalExtractor(retriever)
 
         # Episode State
         self.current_case: BenchmarkCase | None = None
+        self.current_signals: FreeSignals | None = None
         self.current_executor: ActionExecutor | None = None
         self.current_lambda: float = 1.0
         self.current_step: int = 0
         self.tokens_spent: int = 0
         self.evidence_pool: list[Evidence] = []
         self.last_draft_text: str = ""
+        self.last_draft_context_hash: str | None = None
+        self.last_draft_mode: str | None = None
+        self.last_verification: VerificationResult | None = None
+        self._charged_draft_keys: set[tuple[str, str]] = set()
         self.state: StateVector = StateVector()
+
+    def _current_context_hash(self, mode: str | None = None) -> str:
+        """Return context hash for the requested generation mode or active evidence pool."""
+        if mode == "direct" or (mode is None and not self.evidence_pool):
+            return ActionExecutor.compute_context_hash(None)
+        return ActionExecutor.compute_context_hash(self.evidence_pool)
+
+    def _invalidate_draft(self) -> None:
+        """Invalidate any draft/verification computed prior to new SEARCH or INSPECT evidence."""
+        self.last_draft_text = ""
+        self.last_draft_context_hash = None
+        self.last_draft_mode = None
+        self.last_verification = None
+        self.state.did_verify = 0.0
+        self.state.verify_support = 0.0
+        self.state.entropy = 0.0
+        self.state.min_token_prob = 0.0
+
+    def _has_valid_draft(self, mode: str | None = None) -> bool:
+        """Check whether a non-empty draft exists for the current evidence context."""
+        if not self.last_draft_text.strip():
+            return False
+        target_mode = mode or ("evidence" if self.evidence_pool else "direct")
+        if self.last_draft_mode != target_mode:
+            return False
+        return self.last_draft_context_hash == self._current_context_hash(target_mode)
+
+    def _refresh_retrieval_state(self) -> None:
+        """Synchronize retrieval-derived StateVector features after SEARCH or INSPECT."""
+        ev = self.evidence_pool
+        if not ev:
+            self.state.retr_top1 = 0.0
+            self.state.retr_margin = 0.0
+            self.state.evidence_count = 0.0
+            self.state.missing_evidence = 1.0
+            self.state.passage_mentions_symbol = 0.0
+            return
+
+        sims = sorted((float(e.similarity_score) for e in ev), reverse=True)
+        self.state.retr_top1 = float(min(1.0, max(0.0, sims[0])))
+        margin = sims[0] - (sims[1] if len(sims) > 1 else 0.0)
+        self.state.retr_margin = float(min(1.0, max(0.0, margin)))
+        strong = [e for e in ev if e.similarity_score >= DEFAULT_MIN_EVIDENCE_SCORE]
+        self.state.evidence_count = float(min(1.0, len(strong) / 5.0))
+        self.state.missing_evidence = 1.0 if len(strong) == 0 else 0.0
+
+        if self.current_signals and self.current_signals.named_symbols:
+            top_text = f"{ev[0].associated_symbol or ''}\n{ev[0].snippet}"
+            self.state.passage_mentions_symbol = (
+                1.0
+                if any(_mentions(top_text, n) for n in self.current_signals.named_symbols)
+                else 0.0
+            )
+
+    def _generate_and_store_draft(self, mode: str) -> tuple[ActionResult, int]:
+        """Generate (or reuse valid) LLM draft for the current context without double-charging."""
+        assert self.current_case is not None
+        assert self.current_executor is not None
+        ctx_hash = self._current_context_hash(mode)
+
+        if self._has_valid_draft(mode):
+            res = ActionResult(
+                action=RLAction.ANSWER_WITH_EVIDENCE if mode == "evidence" else RLAction.ANSWER,
+                success=True,
+                output=self.last_draft_text,
+                tokens_used=0,
+                metadata={
+                    "reused_episode_draft": True,
+                    "context_hash": ctx_hash,
+                    "entropy": self.state.entropy * MAX_ENTROPY_REF,
+                    "min_token_prob": self.state.min_token_prob,
+                },
+            )
+            return res, 0
+
+        if mode == "evidence":
+            res = self.current_executor.execute_answer_with_evidence(
+                self.current_case.question, self.evidence_pool
+            )
+        else:
+            res = self.current_executor.execute_answer(self.current_case.question)
+
+        self.last_draft_text = str(res.output or "")
+        self.last_draft_context_hash = ctx_hash
+        self.last_draft_mode = mode
+        self.last_verification = None
+
+        self.state.entropy = normalize_entropy(res.metadata.get("entropy", 0.0))
+        self.state.min_token_prob = float(
+            min(1.0, max(0.0, res.metadata.get("min_token_prob", 0.0)))
+        )
+
+        charge_key = (mode, ctx_hash)
+        charged_tokens = 0
+        if charge_key not in self._charged_draft_keys:
+            charged_tokens = int(res.tokens_used)
+            self._charged_draft_keys.add(charge_key)
+        return res, charged_tokens
 
     def valid_action_mask(self) -> list[bool]:
         """Compute valid-action mask for current state.
@@ -155,7 +287,7 @@ class RepoGuardEnv(Env):
         mask = [
             not bool(self.state.did_search),  # SEARCH (at most once)
             bool(not self.state.did_inspect and len(self.evidence_pool) > 0),  # INSPECT (requires evidence)
-            not bool(self.state.did_verify),  # VERIFY (at most once)
+            not bool(self.state.did_verify),  # VERIFY (at most once per current evidence state)
             True,  # ANSWER (always available)
             len(self.evidence_pool) > 0,  # ANSWER_WITH_EVIDENCE (requires evidence)
             True,  # ABSTAIN (always available)
@@ -170,6 +302,7 @@ class RepoGuardEnv(Env):
         options: dict[str, Any] | None = None,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         """Reset environment to step 0 with a benchmark question and risk slider."""
+        _ = options  # Preserve Gymnasium reset(options=...) signature compatibility
         if seed is not None:
             random.seed(seed)
             np.random.seed(seed)
@@ -200,16 +333,25 @@ class RepoGuardEnv(Env):
             repo_path=repo_path,
             llm_service=self.llm_service,
             cache=self.cache,
+            max_new_tokens=self.max_new_tokens,
+            temperature=self.temperature,
+            top_p=self.top_p,
+            repetition_penalty=self.repetition_penalty,
         )
 
-        # Step 0: Free signals extracted with 0 LLM tokens
+        # Step 0: Free signals extracted with 0 LLM tokens (no ground-truth leakage)
         sig = extractor.compute(self.current_case.question)
-        self.state = StateVector(**sig.state_fields(), risk_lambda=self.current_lambda)
+        self.current_signals = sig
+        self.state = StateVector.from_free_signals(sig, risk_lambda=self.current_lambda)
 
         self.current_step = 0
         self.tokens_spent = 0
         self.evidence_pool = []
         self.last_draft_text = ""
+        self.last_draft_context_hash = None
+        self.last_draft_mode = None
+        self.last_verification = None
+        self._charged_draft_keys = set()
 
         info = {
             "case_id": self.current_case.case_id,
@@ -219,6 +361,49 @@ class RepoGuardEnv(Env):
             "valid_mask": self.valid_action_mask(),
         }
         return np.array(self.state.to_tensor(), dtype=np.float32), info
+
+    def _compute_answer_outcome(
+        self, answer_text: str
+    ) -> tuple[float, VerificationResult, int, int]:
+        """Score a terminal answer against AST verification and expected benchmark facts."""
+        assert self.current_case is not None
+        repo_id = self.current_case.repository_id
+        index = self.indexes[repo_id]
+
+        claims = extract_claims(answer_text)
+        v_res = verify(claims, index)
+
+        has_refuted = any(c.status == VerdictStatus.REFUTED for c in v_res.claims)
+        all_verified = bool(v_res.claims) and all(
+            c.status == VerdictStatus.VERIFIED for c in v_res.claims
+        )
+
+        matched_idx: set[int] = set()
+        for item in v_res.claims:
+            for idx, fact in enumerate(self.current_case.expected_facts):
+                if idx not in matched_idx and _matches_fact(fact, item, index):
+                    matched_idx.add(idx)
+                    break
+
+        required_facts = len(self.current_case.expected_facts)
+        matched_facts = len(matched_idx)
+
+        if not self.current_case.answerable or has_refuted:
+            outcome = -self.current_lambda
+        elif (
+            (required_facts > 0 and matched_facts == required_facts and all_verified)
+            or (required_facts == 0 and all_verified)
+        ):
+            outcome = 1.0
+        elif matched_facts > 0 and not has_refuted:
+            outcome = round(0.5 * (matched_facts / max(1, required_facts)), 4)
+        elif all_verified and required_facts > 0 and matched_facts == 0:
+            outcome = -0.1 * min(self.current_lambda, 2.0)
+        else:
+            # Zero extracted claims or unverifiable claims without required fact match
+            outcome = -0.2 * min(self.current_lambda, 2.5)
+
+        return float(outcome), v_res, matched_facts, required_facts
 
     def step(self, action: int | RLAction) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         """Execute one step in the environment."""
@@ -230,7 +415,6 @@ class RepoGuardEnv(Env):
 
         valid_mask = self.valid_action_mask()
         if not valid_mask[action]:
-            # Invalid action penalty
             step_reward = -0.1
             self.current_step += 1
             done = self.current_step >= self.max_steps
@@ -249,104 +433,118 @@ class RepoGuardEnv(Env):
         step_tokens = 0
         step_reward = -self.c_step
         final_outcome_reward = 0.0
+        extra_info: dict[str, Any] = {}
 
         if action_enum == RLAction.SEARCH:
             res = self.current_executor.execute_search(self.current_case.question, k=5)
-            self.evidence_pool = res.output
+            self.evidence_pool = list(res.output)
+            self._invalidate_draft()
             self.state.did_search = 1.0
-            if self.evidence_pool:
-                self.state.retr_top1 = float(self.evidence_pool[0].similarity_score)
-                if len(self.evidence_pool) > 1:
-                    self.state.retr_margin = float(
-                        self.evidence_pool[0].similarity_score - self.evidence_pool[1].similarity_score
-                    )
+            self._refresh_retrieval_state()
             self.current_step += 1
+            extra_info = {
+                "evidence_count": len(self.evidence_pool),
+                **res.metadata,
+            }
 
         elif action_enum == RLAction.INSPECT:
             top_ev = self.evidence_pool[0]
             res = self.current_executor.execute_inspect(top_ev)
             self.state.did_inspect = 1.0
-            step_tokens = res.tokens_used
-            self.tokens_spent += step_tokens
+            if res.success and isinstance(res.output, Evidence):
+                self.evidence_pool[0] = res.output
+                self._invalidate_draft()
+                self._refresh_retrieval_state()
+            step_tokens = 0  # INSPECT reads local source; does not consume LLM tokens
             self.current_step += 1
+            extra_info = {
+                "inspect_success": res.success,
+                **res.metadata,
+            }
 
         elif action_enum == RLAction.VERIFY:
-            draft = (
-                self.last_draft_text
-                or f"The symbol in question is defined in {self.current_case.repository_id}."
-            )
-            res = self.current_executor.execute_verify(draft)
+            draft_mode = "evidence" if self.evidence_pool else "direct"
+            draft_res, draft_tokens = self._generate_and_store_draft(draft_mode)
+            step_tokens += draft_tokens
+            self.tokens_spent += draft_tokens
+
+            v_action = self.current_executor.execute_verify(self.last_draft_text)
+            v_res: VerificationResult = v_action.output
+            self.last_verification = v_res
             self.state.did_verify = 1.0
-            v_res = res.output
+
             if v_res.claims:
                 refuted_any = any(c.status == VerdictStatus.REFUTED for c in v_res.claims)
-                self.state.entropy = 1.2 if refuted_any else 0.3
-                self.state.min_token_prob = 0.15 if refuted_any else 0.85
+                verified_cnt = sum(1 for c in v_res.claims if c.status == VerdictStatus.VERIFIED)
+                self.state.verify_support = (
+                    0.0 if refuted_any else round(verified_cnt / len(v_res.claims), 4)
+                )
+            else:
+                self.state.verify_support = 0.0
+
             self.current_step += 1
+            extra_info = {
+                "draft_mode": draft_mode,
+                "draft_reused": bool(draft_res.metadata.get("reused_episode_draft", False)),
+                "verify_success": v_action.success,
+                **v_action.metadata,
+            }
 
         elif action_enum in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE):
             done = True
-            if action_enum == RLAction.ANSWER:
-                res = self.current_executor.execute_answer(self.current_case.question)
-            else:
-                res = self.current_executor.execute_answer_with_evidence(
-                    self.current_case.question, self.evidence_pool
-                )
+            mode = "evidence" if action_enum == RLAction.ANSWER_WITH_EVIDENCE else "direct"
+            gen_action, charged_tokens = self._generate_and_store_draft(mode)
+            step_tokens = charged_tokens
+            self.tokens_spent += charged_tokens
+            answer_text = str(gen_action.output or "")
 
-            step_tokens = res.tokens_used
-            self.tokens_spent += step_tokens
-            answer_text = res.output
-
-            # Evaluate Answer Correctness using Member 2's Verifier
-            claims = extract_claims(answer_text)
-            repo_id = self.current_case.repository_id
-            v_res = verify(claims, self.indexes[repo_id])
-
-            has_refuted = any(c.status == VerdictStatus.REFUTED for c in v_res.claims)
-            all_verified = bool(v_res.claims) and all(
-                c.status == VerdictStatus.VERIFIED for c in v_res.claims
+            final_outcome_reward, v_res, matched_facts, required_facts = self._compute_answer_outcome(
+                answer_text
             )
-
-            if not self.current_case.answerable or has_refuted:
-                # Hallucination on trap or refuted claim -> Penalized by -lambda
-                final_outcome_reward = -self.current_lambda
-            elif all_verified:
-                # Grounded, fully verified answer
-                final_outcome_reward = 1.0
-            else:
-                # Partial / unverifiable answer
-                final_outcome_reward = -0.2 * self.current_lambda
+            self.last_verification = v_res
+            extra_info = {
+                "draft_mode": mode,
+                "verdict": v_res.verdict,
+                "claim_count": len(v_res.claims),
+                "matched_facts": matched_facts,
+                "required_facts": required_facts,
+                "context_hash": gen_action.metadata.get("context_hash"),
+                "reused_episode_draft": bool(gen_action.metadata.get("reused_episode_draft", False)),
+            }
 
         elif action_enum == RLAction.ABSTAIN:
             done = True
-            nearest = None
-            if hasattr(self.state, "nearest_symbol"):
-                nearest = getattr(self.state, "nearest_symbol")
-            self.current_executor.execute_abstain(nearest)
+            nearest = self.current_signals.nearest_symbol if self.current_signals else None
+            abstain_res = self.current_executor.execute_abstain(nearest)
 
-            if not self.current_case.answerable:
-                # Correct abstention on trap question
-                final_outcome_reward = 0.0
-            else:
-                # Unnecessary refusal (false abstention)
-                final_outcome_reward = -0.25
+            final_outcome_reward = 0.0 if not self.current_case.answerable else -0.25
 
-        # Update state tokens spent
+            extra_info = {
+                "nearest_symbol": nearest,
+                "abstain_text": abstain_res.output,
+            }
+
+        # Update normalized LLM token usage in state
         self.state.tokens_spent = min(1.0, float(self.tokens_spent) / float(self.token_budget_ref))
 
-        # Calculate final episode reward
         if done:
-            token_penalty = self.c_token * (float(self.tokens_spent) / float(self.token_budget_ref))
+            token_penalty = self.c_token * min(
+                1.0, float(self.tokens_spent) / float(self.token_budget_ref)
+            )
             step_penalty = self.c_step * float(self.current_step)
             reward = final_outcome_reward - token_penalty - step_penalty
+            extra_info["token_penalty"] = round(token_penalty, 6)
+            extra_info["step_penalty"] = round(step_penalty, 6)
         else:
             reward = step_reward
 
         info = {
             "action": action_enum.value,
             "tokens_spent": self.tokens_spent,
+            "step_llm_tokens": step_tokens,
             "step": self.current_step,
             "valid_mask": self.valid_action_mask(),
             "final_outcome_reward": final_outcome_reward if done else None,
+            **extra_info,
         }
         return np.array(self.state.to_tensor(), dtype=np.float32), reward, done, False, info
