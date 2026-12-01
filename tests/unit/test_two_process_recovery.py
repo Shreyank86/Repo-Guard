@@ -41,6 +41,7 @@ def test_dqn_two_process_recovery():
             "--seed", "42",
             "--mock",
             "--device", "cpu",
+            "--no-mlflow",
         ]
         res1 = subprocess.run(cmd1, capture_output=True, text=True, check=True)
         assert "Starting DQN training" in res1.stderr or "Starting DQN training" in res1.stdout
@@ -67,6 +68,7 @@ def test_dqn_two_process_recovery():
             "--seed", "42",
             "--mock",
             "--device", "cpu",
+            "--no-mlflow",
         ]
         res2 = subprocess.run(cmd2, capture_output=True, text=True, check=True)
         output = res2.stdout + res2.stderr
@@ -107,6 +109,7 @@ def test_reinforce_two_process_recovery():
             "--seed", "42",
             "--mock",
             "--device", "cpu",
+            "--no-mlflow",
         ]
         res1 = subprocess.run(cmd1, capture_output=True, text=True, check=True)
         assert "Starting REINFORCE training" in res1.stderr or "Starting REINFORCE training" in res1.stdout
@@ -132,6 +135,7 @@ def test_reinforce_two_process_recovery():
             "--seed", "42",
             "--mock",
             "--device", "cpu",
+            "--no-mlflow",
         ]
         res2 = subprocess.run(cmd2, capture_output=True, text=True, check=True)
         output = res2.stdout + res2.stderr

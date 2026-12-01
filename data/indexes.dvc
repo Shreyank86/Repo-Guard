@@ -1,0 +1,6 @@
+outs:
+- md5: 1c0324c290bc82db29cd761035cf2560.dir
+  size: 13635871
+  nfiles: 35
+  hash: md5
+  path: indexes

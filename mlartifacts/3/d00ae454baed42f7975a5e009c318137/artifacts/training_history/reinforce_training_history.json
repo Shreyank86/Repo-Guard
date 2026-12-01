@@ -1,0 +1,42 @@
+[
+  {
+    "episode": 1,
+    "reward": -0.27,
+    "steps": 2,
+    "lambda": 0.589,
+    "loss": -0.0515,
+    "epsilon": null
+  },
+  {
+    "episode": 2,
+    "reward": -0.2419,
+    "steps": 1,
+    "lambda": 1.187,
+    "loss": 0.0312,
+    "epsilon": null
+  },
+  {
+    "episode": 3,
+    "reward": -0.27,
+    "steps": 2,
+    "lambda": 0.874,
+    "loss": -0.0902,
+    "epsilon": null
+  },
+  {
+    "episode": 4,
+    "reward": -0.2498,
+    "steps": 2,
+    "lambda": 0.829,
+    "loss": 0.093,
+    "epsilon": null
+  },
+  {
+    "episode": 5,
+    "reward": 0.0,
+    "steps": 1,
+    "lambda": 0.301,
+    "loss": 0.29,
+    "epsilon": null
+  }
+]

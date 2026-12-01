@@ -32,6 +32,7 @@ import torch
 from repoguard.agent.cache import OperationCache
 from repoguard.agent.dqn import DQNAgent
 from repoguard.agent.environment import RepoGuardEnv, ACTION_LOOKUP
+from repoguard.agent.mlflow_tracker import DEFAULT_MLFLOW_URI, MLflowTrainingTracker
 from repoguard.agent.reinforce import REINFORCEAgent
 from repoguard.evaluation.benchmark import load_benchmark
 from repoguard.llm import LLMService
@@ -154,6 +155,18 @@ def train() -> None:
         default=10,
         help="Print metrics every N episodes",
     )
+    parser.add_argument(
+        "--mlflow",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable automatic MLflow experiment tracking (use --no-mlflow to disable)",
+    )
+    parser.add_argument(
+        "--mlflow-uri",
+        type=str,
+        default=DEFAULT_MLFLOW_URI,
+        help=f"MLflow tracking server URI (default: {DEFAULT_MLFLOW_URI})",
+    )
 
     args = parser.parse_args()
     set_seed(args.seed)
@@ -268,111 +281,236 @@ def train() -> None:
         logger.info("Target episodes (%d) already reached (checkpoint has %d). Training complete.", args.episodes, start_episode - 1)
         return
 
+    resumed = bool(resume_path and Path(resume_path).exists())
+    run_params: dict[str, Any] = {
+        "algorithm": args.algo.upper(),
+        "target_episodes": args.episodes,
+        "learning_rate": args.learning_rate,
+        "gamma": agent.gamma,
+        "batch_size": args.batch_size if args.algo == "dqn" else None,
+        "replay_capacity": args.replay_capacity if args.algo == "dqn" else None,
+        "seed": args.seed,
+        "device": args.device,
+        "training_split": args.split,
+        "llm_mode": "mock" if args.mock else "live",
+        "model_name": llm.model_name if not args.mock else "MockLLM",
+        "quantization_bits": llm.quantization_bits if not args.mock else None,
+        "benchmark_file": str(args.benchmark),
+        "num_training_cases": len(train_cases),
+        "num_repositories": len(repo_names),
+        "save_interval": args.save_interval,
+        "epsilon_initial": 1.0 if args.algo == "dqn" else None,
+        "epsilon_at_run_start": round(epsilon, 6) if args.algo == "dqn" else None,
+        "epsilon_min": epsilon_min if args.algo == "dqn" else None,
+        "epsilon_decay": epsilon_decay if args.algo == "dqn" else None,
+        "state_dim": agent.state_dim,
+        "action_dim": agent.action_dim,
+        "max_steps_per_episode": env.max_steps,
+        "c_token": env.c_token,
+        "token_budget_ref": env.token_budget_ref,
+        "c_step": env.c_step,
+        "lambda_min": env.lambda_min,
+        "lambda_max": env.lambda_max,
+        "resumed": resumed,
+        "start_episode": start_episode,
+        "source_checkpoint": str(resume_path) if resumed else None,
+    }
+
+    config_snapshot: dict[str, Any] = {
+        "run_params": {k: v for k, v in run_params.items() if v is not None},
+        "repositories": sorted(repo_names),
+        "checkpoint_dir": str(ckpt_dir),
+        "cache_db": str(args.cache_db),
+    }
+    try:
+        import yaml
+        for cfg_name in ("rl_config.yaml", "model_config.yaml"):
+            cfg_file = ROOT / "configs" / cfg_name
+            if cfg_file.exists():
+                config_snapshot[cfg_name] = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+
+    tracker = MLflowTrainingTracker(enabled=args.mlflow, tracking_uri=args.mlflow_uri)
+    tracker.start(
+        algo=args.algo,
+        seed=args.seed,
+        split=args.split,
+        mock_mode=args.mock,
+        resumed=resumed,
+        start_episode=start_episode,
+        params=run_params,
+        config_snapshot=config_snapshot,
+    )
+
     start_time = time.perf_counter()
+    run_rewards: list[float] = []
+    run_steps: list[int] = []
+    failed_episodes: list[dict[str, Any]] = []
+    run_status = "completed"
+    fatal_error: BaseException | None = None
 
-    for episode in range(start_episode, args.episodes + 1):
-        try:
-            obs, info = env.reset(seed=args.seed + episode)
-            done = False
-            episode_reward = 0.0
-            steps = 0
-            last_loss = 0.0
+    try:
+        for episode in range(start_episode, args.episodes + 1):
+            try:
+                obs, info = env.reset(seed=args.seed + episode)
+                done = False
+                episode_reward = 0.0
+                steps = 0
+                last_loss = 0.0
+                episode_losses: list[float] = []
 
-            while not done:
-                mask = env.valid_action_mask()
-                if args.algo == "dqn":
-                    action = agent.select_action(obs, epsilon=epsilon, valid_mask=mask)
-                else:
-                    action = agent.select_action(obs, valid_mask=mask)
+                while not done:
+                    mask = env.valid_action_mask()
+                    if args.algo == "dqn":
+                        action = agent.select_action(obs, epsilon=epsilon, valid_mask=mask)
+                    else:
+                        action = agent.select_action(obs, valid_mask=mask)
 
-                next_obs, reward, done, _, step_info = env.step(action)
-                episode_reward += reward
-                steps += 1
+                    next_obs, reward, done, _, step_info = env.step(action)
+                    episode_reward += reward
+                    steps += 1
 
-                if args.algo == "dqn":
-                    next_mask = env.valid_action_mask()
-                    agent.replay_buffer.push(obs, action, reward, next_obs, done, next_mask)
-                    loss = agent.update(batch_size=args.batch_size)
+                    if args.algo == "dqn":
+                        next_mask = env.valid_action_mask()
+                        agent.replay_buffer.push(obs, action, reward, next_obs, done, next_mask)
+                        loss = agent.update(batch_size=args.batch_size)
+                        if loss is not None:
+                            last_loss = loss
+                            episode_losses.append(loss)
+                    else:
+                        agent.store_reward(reward)
+
+                    obs = next_obs
+
+                # REINFORCE policy update at episode end
+                if args.algo == "reinforce":
+                    loss = agent.update()
                     if loss is not None:
                         last_loss = loss
-                else:
-                    agent.store_reward(reward)
+                        episode_losses.append(loss)
 
-                obs = next_obs
+                # Epsilon decay & target sync for DQN
+                if args.algo == "dqn":
+                    epsilon = max(epsilon_min, epsilon * epsilon_decay)
+                    if episode % 50 == 0:
+                        agent.sync_target_network()
 
-            # REINFORCE policy update at episode end
-            if args.algo == "reinforce":
-                loss = agent.update()
-                if loss is not None:
-                    last_loss = loss
+                recent_rewards.append(episode_reward)
+                recent_lengths.append(steps)
+                run_rewards.append(episode_reward)
+                run_steps.append(steps)
 
-            # Epsilon decay & target sync for DQN
-            if args.algo == "dqn":
-                epsilon = max(epsilon_min, epsilon * epsilon_decay)
-                if episode % 50 == 0:
-                    agent.sync_target_network()
+                record = {
+                    "episode": episode,
+                    "reward": round(episode_reward, 4),
+                    "steps": steps,
+                    "lambda": info["risk_lambda"],
+                    "loss": round(last_loss, 4),
+                    "epsilon": round(epsilon, 4) if args.algo == "dqn" else None,
+                }
+                history.append(record)
 
-            recent_rewards.append(episode_reward)
-            recent_lengths.append(steps)
-
-            record = {
-                "episode": episode,
-                "reward": round(episode_reward, 4),
-                "steps": steps,
-                "lambda": info["risk_lambda"],
-                "loss": round(last_loss, 4),
-                "epsilon": round(epsilon, 4) if args.algo == "dqn" else None,
-            }
-            history.append(record)
-
-            if episode % args.log_interval == 0 or episode == args.episodes:
                 mean_r = sum(recent_rewards[-args.log_interval:]) / max(1, len(recent_rewards[-args.log_interval:]))
                 mean_l = sum(recent_lengths[-args.log_interval:]) / max(1, len(recent_lengths[-args.log_interval:]))
-                logger.info(
-                    "Episode %4d/%d | Mean Reward: %6.3f | Mean Steps: %4.2f | Loss: %6.4f | Epsilon: %5.3f",
-                    episode,
-                    args.episodes,
-                    mean_r,
-                    mean_l,
-                    last_loss,
-                    epsilon if args.algo == "dqn" else 0.0,
+
+                # Only report loss to MLflow if an actual optimizer update occurred
+                ep_loss = (sum(episode_losses) / len(episode_losses)) if episode_losses else None
+                tracker.log_episode(
+                    algo=args.algo,
+                    episode=episode,
+                    reward=episode_reward,
+                    steps=steps,
+                    risk_lambda=float(info["risk_lambda"]),
+                    running_mean_reward=mean_r,
+                    running_mean_steps=mean_l,
+                    loss=ep_loss,
+                    epsilon=epsilon if args.algo == "dqn" else None,
+                    replay_buffer_size=len(agent.replay_buffer) if args.algo == "dqn" else None,
+                    baseline=float(agent.baseline) if args.algo == "reinforce" else None,
                 )
 
-            # Atomic checkpoint every save_interval episodes
-            if episode % args.save_interval == 0 or episode == args.episodes:
-                ckpt_path = ckpt_dir / f"{args.algo}_checkpoint_ep{episode}.pt"
-                latest_path = ckpt_dir / f"{args.algo}_policy_latest.pt"
-                mean_r = sum(recent_rewards[-args.log_interval:]) / max(1, len(recent_rewards[-args.log_interval:]))
-                meta_payload = {
-                    "algo": args.algo,
-                    "episode": episode,
-                    "target_episodes": args.episodes,
-                    "seed": args.seed,
-                    "split": args.split,
-                    "learning_rate": args.learning_rate,
-                    "batch_size": args.batch_size if args.algo == "dqn" else None,
-                    "epsilon": epsilon if args.algo == "dqn" else None,
-                    "recent_mean_reward": round(mean_r, 4),
-                    "training_time_sec": round(time.perf_counter() - start_time, 2),
-                }
-                agent.save(ckpt_path, metadata=meta_payload)
-                agent.save(latest_path, metadata=meta_payload)
+                if episode % args.log_interval == 0 or episode == args.episodes:
+                    logger.info(
+                        "Episode %4d/%d | Mean Reward: %6.3f | Mean Steps: %4.2f | Loss: %6.4f | Epsilon: %5.3f",
+                        episode,
+                        args.episodes,
+                        mean_r,
+                        mean_l,
+                        last_loss,
+                        epsilon if args.algo == "dqn" else 0.0,
+                    )
 
-                # Persist metrics JSON atomically
-                metrics_file = ckpt_dir / f"{args.algo}_training_history.json"
-                tmp_metrics = metrics_file.with_suffix(".json.tmp")
-                tmp_metrics.write_text(json.dumps(history, indent=2), encoding="utf-8")
-                tmp_metrics.replace(metrics_file)
+                # Atomic checkpoint every save_interval episodes
+                if episode % args.save_interval == 0 or episode == args.episodes:
+                    ckpt_path = ckpt_dir / f"{args.algo}_checkpoint_ep{episode}.pt"
+                    latest_path = ckpt_dir / f"{args.algo}_policy_latest.pt"
+                    meta_payload = {
+                        "algo": args.algo,
+                        "episode": episode,
+                        "target_episodes": args.episodes,
+                        "seed": args.seed,
+                        "split": args.split,
+                        "learning_rate": args.learning_rate,
+                        "batch_size": args.batch_size if args.algo == "dqn" else None,
+                        "epsilon": epsilon if args.algo == "dqn" else None,
+                        "recent_mean_reward": round(mean_r, 4),
+                        "training_time_sec": round(time.perf_counter() - start_time, 2),
+                    }
+                    agent.save(ckpt_path, metadata=meta_payload)
+                    agent.save(latest_path, metadata=meta_payload)
 
-                # Periodic GPU memory cleanup to prevent memory fragmentation during long runs
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
+                    # Persist metrics JSON atomically
+                    metrics_file = ckpt_dir / f"{args.algo}_training_history.json"
+                    tmp_metrics = metrics_file.with_suffix(".json.tmp")
+                    tmp_metrics.write_text(json.dumps(history, indent=2), encoding="utf-8")
+                    tmp_metrics.replace(metrics_file)
 
-        except Exception as exc:
-            logger.error("Episode %d failed with error: %s. Skipping to next episode...", episode, exc)
-            continue
+                    tracker.log_checkpoints(
+                        episode=episode,
+                        ckpt_path=ckpt_path,
+                        latest_path=latest_path,
+                        history_path=metrics_file,
+                    )
 
-    logger.info("Training successfully finished up to %d episodes.", args.episodes)
+                    # Periodic GPU memory cleanup to prevent memory fragmentation during long runs
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+
+            except Exception as exc:
+                logger.error("Episode %d failed with error: %s. Skipping to next episode...", episode, exc)
+                failed_episodes.append(
+                    {
+                        "episode": episode,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    }
+                )
+                continue
+
+        logger.info("Training successfully finished up to %d episodes.", args.episodes)
+    except KeyboardInterrupt as exc:
+        run_status = "interrupted"
+        fatal_error = exc
+        logger.warning("Training interrupted by user at %s.", args.algo.upper())
+        raise
+    except Exception as exc:
+        run_status = "failed"
+        fatal_error = exc
+        logger.exception("Training failed with fatal error: %s", exc)
+        raise
+    finally:
+        tracker.finalize(
+            status=run_status,
+            duration_sec=time.perf_counter() - start_time,
+            run_rewards=run_rewards,
+            run_steps=run_steps,
+            failed_episodes=failed_episodes,
+            algo=args.algo,
+            final_epsilon=epsilon if args.algo == "dqn" else None,
+            final_baseline=float(agent.baseline) if args.algo == "reinforce" else None,
+            error=fatal_error,
+        )
 
 
 if __name__ == "__main__":

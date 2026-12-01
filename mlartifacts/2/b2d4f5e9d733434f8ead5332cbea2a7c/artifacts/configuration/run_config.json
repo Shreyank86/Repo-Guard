@@ -1,0 +1,81 @@
+{
+  "run_params": {
+    "algorithm": "DQN",
+    "target_episodes": 12,
+    "learning_rate": 0.0005,
+    "gamma": 0.99,
+    "batch_size": 8,
+    "replay_capacity": 20000,
+    "seed": 42,
+    "device": "cpu",
+    "training_split": "train",
+    "llm_mode": "mock",
+    "model_name": "MockLLM",
+    "benchmark_file": "C:\\Users\\shrey\\Desktop\\Project\\Repo-Guard\\data\\questions\\phase2_benchmark_v1.jsonl",
+    "num_training_cases": 36,
+    "num_repositories": 3,
+    "save_interval": 6,
+    "epsilon_initial": 1.0,
+    "epsilon_at_run_start": 1.0,
+    "epsilon_min": 0.05,
+    "epsilon_decay": 0.995,
+    "state_dim": 18,
+    "action_dim": 6,
+    "max_steps_per_episode": 4,
+    "c_token": 0.2,
+    "token_budget_ref": 2000,
+    "c_step": 0.01,
+    "lambda_min": 0.25,
+    "lambda_max": 5.0,
+    "resumed": false,
+    "start_episode": 1
+  },
+  "repositories": [
+    "cachetools",
+    "python-dotenv",
+    "schedule"
+  ],
+  "checkpoint_dir": "C:\\Users\\shrey\\AppData\\Local\\Temp\\rg_mlflow_smoke_tmrhd733\\dqn_ckpt",
+  "cache_db": "C:\\Users\\shrey\\AppData\\Local\\Temp\\rg_mlflow_smoke_tmrhd733\\ops.db",
+  "rl_config.yaml": {
+    "rl": {
+      "algorithm": "DQN",
+      "state_dim": 18,
+      "action_dim": 6,
+      "max_steps_per_episode": 4,
+      "gamma": 0.99,
+      "learning_rate": 0.0005,
+      "batch_size": 32,
+      "replay_buffer_capacity": 20000,
+      "target_update_interval": 100,
+      "epsilon_start": 1.0,
+      "epsilon_end": 0.05,
+      "epsilon_decay": 0.995
+    },
+    "rewards": {
+      "r_correct": 1.0,
+      "r_abstain": 0.0,
+      "c_token": 0.2,
+      "token_budget_ref": 2000,
+      "c_step": 0.01,
+      "lambda_min": 0.25,
+      "lambda_max": 5.0,
+      "lambda_default": 1.0
+    }
+  },
+  "model_config.yaml": {
+    "model": {
+      "name": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "revision": "main",
+      "device": "cuda",
+      "torch_dtype": "float16",
+      "quantization_bits": 4,
+      "max_new_tokens": 128,
+      "temperature": 0.1,
+      "top_p": 0.95,
+      "repetition_penalty": 1.05,
+      "trust_remote_code": true,
+      "system_prompt": "You are RepoGuard, an authoritative code-grounded developer assistant.\nAnswer the user query strictly using the provided code repository passages.\nIf the provided evidence is insufficient, state clearly that the evidence is missing and abstain from guessing.\nWhenever you mention a file, function, class, parameter, or relationship, enclose the identifier in backticks.\n"
+    }
+  }
+}

@@ -1,0 +1,162 @@
+[
+  {
+    "episode": 1,
+    "reward": -0.316,
+    "steps": 2,
+    "lambda": 0.589,
+    "loss": 0.1102,
+    "epsilon": null
+  },
+  {
+    "episode": 2,
+    "reward": -0.27,
+    "steps": 2,
+    "lambda": 1.187,
+    "loss": -0.0523,
+    "epsilon": null
+  },
+  {
+    "episode": 3,
+    "reward": -0.29,
+    "steps": 3,
+    "lambda": 0.874,
+    "loss": -0.3346,
+    "epsilon": null
+  },
+  {
+    "episode": 4,
+    "reward": -0.25,
+    "steps": 1,
+    "lambda": 0.829,
+    "loss": 0.0641,
+    "epsilon": null
+  },
+  {
+    "episode": 5,
+    "reward": 0.0,
+    "steps": 1,
+    "lambda": 0.301,
+    "loss": 0.3358,
+    "epsilon": null
+  },
+  {
+    "episode": 6,
+    "reward": 0.0,
+    "steps": 1,
+    "lambda": 0.643,
+    "loss": 0.3449,
+    "epsilon": null
+  },
+  {
+    "episode": 7,
+    "reward": -0.25,
+    "steps": 1,
+    "lambda": 0.701,
+    "loss": 0.0263,
+    "epsilon": null
+  },
+  {
+    "episode": 8,
+    "reward": 0.0,
+    "steps": 1,
+    "lambda": 3.245,
+    "loss": 0.2905,
+    "epsilon": null
+  },
+  {
+    "episode": 9,
+    "reward": -0.6217,
+    "steps": 1,
+    "lambda": 3.082,
+    "loss": -0.5315,
+    "epsilon": null
+  },
+  {
+    "episode": 10,
+    "reward": -0.25,
+    "steps": 1,
+    "lambda": 0.294,
+    "loss": 0.0285,
+    "epsilon": null
+  },
+  {
+    "episode": 11,
+    "reward": -0.25,
+    "steps": 1,
+    "lambda": 0.981,
+    "loss": 0.0265,
+    "epsilon": null
+  },
+  {
+    "episode": 12,
+    "reward": 0.0,
+    "steps": 1,
+    "lambda": 0.931,
+    "loss": 0.2836,
+    "epsilon": null
+  },
+  {
+    "episode": 13,
+    "reward": -1.0494,
+    "steps": 2,
+    "lambda": 4.822,
+    "loss": -0.0614,
+    "epsilon": null
+  },
+  {
+    "episode": 14,
+    "reward": -0.3054,
+    "steps": 2,
+    "lambda": 0.259,
+    "loss": 0.1041,
+    "epsilon": null
+  },
+  {
+    "episode": 15,
+    "reward": -0.1756,
+    "steps": 2,
+    "lambda": 0.752,
+    "loss": -0.1255,
+    "epsilon": null
+  },
+  {
+    "episode": 16,
+    "reward": -0.27,
+    "steps": 2,
+    "lambda": 0.463,
+    "loss": -0.2478,
+    "epsilon": null
+  },
+  {
+    "episode": 17,
+    "reward": -0.0698,
+    "steps": 1,
+    "lambda": 0.322,
+    "loss": 0.317,
+    "epsilon": null
+  },
+  {
+    "episode": 18,
+    "reward": 0.0,
+    "steps": 1,
+    "lambda": 0.584,
+    "loss": 0.3045,
+    "epsilon": null
+  },
+  {
+    "episode": 19,
+    "reward": -0.4355,
+    "steps": 1,
+    "lambda": 0.431,
+    "loss": -0.241,
+    "epsilon": null
+  },
+  {
+    "episode": 20,
+    "reward": -0.5591,
+    "steps": 4,
+    "lambda": 0.304,
+    "loss": -0.3962,
+    "epsilon": null
+  }
+]
