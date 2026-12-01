@@ -21,6 +21,7 @@ def mock_index() -> IndexArtifacts:
     return IndexArtifacts.model_validate_json(fixture_path.read_text(encoding="utf-8"))
 
 
+@pytest.mark.dvc_data
 def test_rejects_baseline_job_claim_in_unindexed_file(mock_index: IndexArtifacts) -> None:
     raw_outputs = Path(__file__).resolve().parents[2] / "data" / "baseline" / "raw_outputs.jsonl"
     with raw_outputs.open(encoding="utf-8") as source:

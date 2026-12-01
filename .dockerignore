@@ -1,0 +1,76 @@
+# Version control & editor metadata
+.git
+.gitignore
+.gitattributes
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Local Python environments & caches
+.venv
+venv
+ENV
+env
+__pycache__
+*.py[cod]
+*$py.class
+*.egg-info
+.eggs
+build
+dist
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# DVC & large datasets / generated artifacts
+.dvc
+data/repos
+data/indexes
+data/checkpoints
+data/cache
+data/episodes
+data/baseline
+data/questions
+data/experiments
+artifacts
+checkpoints
+
+# MLflow local databases & artifact stores
+mlruns
+mlartifacts
+mlflow.db
+mlflow.db-*
+
+# Model weights & binary vector/checkpoint artifacts
+*.pt
+*.pth
+*.bin
+*.onnx
+*.faiss
+*.safetensors
+*.msgpack
+
+# Frontend & documentation binaries
+frontend/node_modules
+frontend/dist
+frontend/.vite
+notebooks
+docs/*.pdf
+
+# Scratch & temporary files
+scratch
+*.tmp
+*.bak
+*.log
+reports/retrieval/*_cases.jsonl
+experiments/results/phase2

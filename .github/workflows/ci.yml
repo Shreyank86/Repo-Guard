@@ -1,0 +1,227 @@
+name: RepoGuard CI (Docker-Based)
+
+on:
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main", "dev"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI_IMAGE: repoguard-ci:${{ github.sha }}
+  DOCKERFILE_CI: deployment/docker/Dockerfile.ci
+
+jobs:
+  build-ci-image:
+    name: Stage 1 — Build CI Docker Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build CI Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE_CI }}
+          tags: ${{ env.CI_IMAGE }}
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify CI container environment (CPU-only PyTorch & non-root user)
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" python -c "
+          import os, sys, torch, repoguard
+          assert not torch.cuda.is_available(), 'CI container must not require GPU/CUDA'
+          print('Python:', sys.version.split()[0], '| Torch:', torch.__version__, '| UID:', os.getuid())
+          "
+
+  lint-and-static:
+    name: Stage 2 — Lint, Syntax & Static Checks (Docker)
+    needs: build-ci-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Load cached CI Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE_CI }}
+          tags: ${{ env.CI_IMAGE }}
+          load: true
+          cache-from: type=gha
+
+      - name: Validate workflow and project YAML configs (container)
+        run: |
+          docker run --rm -i "${{ env.CI_IMAGE }}" python - <<'EOF'
+          from pathlib import Path
+          import yaml
+
+          files = sorted(Path("configs").glob("*.yaml")) + [Path(".github/workflows/ci.yml")]
+          for f in files:
+              yaml.safe_load(f.read_text(encoding="utf-8"))
+              print(f"YAML OK: {f}")
+          EOF
+
+      - name: Check Python syntax with compileall (container)
+        run: docker run --rm "${{ env.CI_IMAGE }}" python -m compileall -q src scripts tests
+
+      - name: Check package dependency consistency (container)
+        run: docker run --rm "${{ env.CI_IMAGE }}" python -m pip check
+
+      - name: Ruff critical checks (syntax & undefined names across repo)
+        run: docker run --rm "${{ env.CI_IMAGE }}" ruff check --select E9,F63,F7,F82 src/ scripts/ tests/
+
+      - name: Ruff strict check (CI modules & MLflow tracker)
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" ruff check \
+            src/repoguard/agent/mlflow_tracker.py \
+            tests/conftest.py \
+            tests/test_llm.py \
+            tests/unit/test_environment.py \
+            tests/unit/test_benchmark_validation.py \
+            tests/unit/test_mlflow_tracking.py \
+            tests/unit/test_two_process_recovery.py \
+            tests/integration/test_pipeline_integration.py
+
+      - name: Ruff full style & security audit (advisory, container)
+        continue-on-error: true
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" bash -euo pipefail -c "
+            ruff check src/ scripts/ tests/
+            ruff check --select S src/repoguard
+          "
+
+      - name: Python dependency vulnerability audit (advisory, container)
+        continue-on-error: true
+        run: docker run --rm "${{ env.CI_IMAGE }}" pip-audit
+
+  unit-tests:
+    name: Stage 3 — Fast Unit Tests (Docker)
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Load cached CI Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE_CI }}
+          tags: ${{ env.CI_IMAGE }}
+          load: true
+          cache-from: type=gha
+
+      - name: Verify dependency consistency & core imports (container)
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" bash -euo pipefail -c '
+            python -m pip check
+            python -c "import repoguard, torch, transformers, sentence_transformers, mlflow, faiss; print(\"Imports OK:\", torch.__version__, transformers.__version__, mlflow.__version__)"
+          '
+
+      - name: Run Layer 1 fast unit tests (CPU, deterministic fixtures & mocks)
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" \
+            pytest -m "not integration and not dvc_data" -v --tb=short
+
+  integration-tests:
+    name: Stage 4 — Integration & Recovery Tests (Docker)
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Load cached CI Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE_CI }}
+          tags: ${{ env.CI_IMAGE }}
+          load: true
+          cache-from: type=gha
+
+      - name: Run Layer 2 integration tests (no GPU, no live LLM/MLflow server)
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" \
+            pytest -m "integration and not dvc_data" -v --tb=short
+
+  cli-checks:
+    name: Stage 5 — CLI Entrypoint Validation (Docker)
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Load cached CI Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE_CI }}
+          tags: ${{ env.CI_IMAGE }}
+          load: true
+          cache-from: type=gha
+
+      - name: Verify CLI script entrypoints inside container
+        run: |
+          docker run --rm "${{ env.CI_IMAGE }}" bash -euo pipefail -c '
+            python scripts/train_agent.py --help > /dev/null
+            python scripts/evaluate_rl.py --help > /dev/null
+            python scripts/build_index.py --help > /dev/null
+            python scripts/validate_index.py --help > /dev/null
+            python scripts/search_index.py --help > /dev/null
+            python scripts/evaluate_phase2.py --help > /dev/null
+            python scripts/run_episodes.py --help > /dev/null
+            python scripts/validate_index.py \
+              --repo tests/fixtures/indexer_repo \
+              --index tests/fixtures/indexes/indexer_repo
+            echo "CLI entrypoints and fixture index validation OK"
+          '
+
+  production-docker-validation:
+    name: Stage 6 — Production Dockerfile Validation
+    needs: lint-and-static
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate production Dockerfile separately from CI Dockerfile
+        run: |
+          if [ -f deployment/docker/Dockerfile ]; then
+            docker build -t "repoguard-prod:${{ github.sha }}" -f deployment/docker/Dockerfile .
+          elif [ -f Dockerfile ]; then
+            docker build -t "repoguard-prod:${{ github.sha }}" -f Dockerfile .
+          else
+            echo "INFO: No production Dockerfile (deployment/docker/Dockerfile or Dockerfile) present yet; keeping CI image (deployment/docker/Dockerfile.ci) separate and skipping production build until deployment stage."
+          fi
