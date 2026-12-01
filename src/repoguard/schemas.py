@@ -426,24 +426,22 @@ class RLAction(str, Enum):
 class StateVector(_Model):
     """Standard 18-dimensional normalized state vector observation for RepoGuard policy."""
 
-    # Free signals (6)
+    # Free retrieval & repository signals (10)
     symbol_found: float = 0.0
     name_similarity: float = 0.0
     retr_top1: float = 0.0
     retr_margin: float = 0.0
     passage_mentions_symbol: float = 0.0
     stack_match: float = 1.0
+    file_found: float = 0.0
+    symbol_in_named_file: float = 0.0
+    evidence_count: float = 0.0
+    missing_evidence: float = 0.0
 
-    # Self-check probabilities (4)
-    p_exists: float = 0.0
-    p_no_code_needed: float = 0.0
-    p_in_scope: float = 0.0
-    p_missing_details: float = 0.0
-
-    # Generation uncertainty (3)
+    # Generation uncertainty & verification support (3)
     entropy: float = 0.0
     min_token_prob: float = 0.0
-    sample_consistency: float = 0.0
+    verify_support: float = 0.0
 
     # Progress flags (3)
     did_search: float = 0.0
@@ -454,8 +452,41 @@ class StateVector(_Model):
     tokens_spent: float = 0.0
     risk_lambda: float = 1.0
 
+    @classmethod
+    def from_free_signals(cls, sig: FreeSignals, risk_lambda: float = 1.0) -> "StateVector":
+        """Construct an initial 18-dim StateVector from step-0 retrieval FreeSignals."""
+        return cls(
+            **sig.state_fields(),
+            file_found=sig.file_found,
+            symbol_in_named_file=sig.symbol_in_named_file,
+            evidence_count=sig.evidence_count,
+            missing_evidence=sig.missing_evidence,
+            risk_lambda=float(risk_lambda),
+        )
+
     def to_tensor(self) -> list[float]:
-        return list(self.model_dump().values())
+        """Return 18-dim feature vector normalized strictly into [0.0, 1.0]."""
+        raw = [
+            self.symbol_found,
+            self.name_similarity,
+            self.retr_top1,
+            self.retr_margin,
+            self.passage_mentions_symbol,
+            self.stack_match,
+            self.file_found,
+            self.symbol_in_named_file,
+            self.evidence_count,
+            self.missing_evidence,
+            self.entropy,
+            self.min_token_prob,
+            self.verify_support,
+            self.did_search,
+            self.did_inspect,
+            self.did_verify,
+            self.tokens_spent,
+            float(self.risk_lambda) / 5.0,
+        ]
+        return [float(min(1.0, max(0.0, v))) for v in raw]
 
 
 class BaselineType(str, Enum):

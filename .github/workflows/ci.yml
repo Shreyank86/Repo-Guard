@@ -100,13 +100,13 @@ jobs:
             tests/unit/test_two_process_recovery.py \
             tests/integration/test_pipeline_integration.py
 
-      - name: Ruff full style & security audit (advisory, container)
+      - name: Ruff full style audit (advisory, container)
         continue-on-error: true
-        run: |
-          docker run --rm "${{ env.CI_IMAGE }}" bash -euo pipefail -c "
-            ruff check src/ scripts/ tests/
-            ruff check --select S src/repoguard
-          "
+        run: docker run --rm "${{ env.CI_IMAGE }}" ruff check src/ scripts/ tests/
+
+      - name: Ruff security audit (advisory, container)
+        continue-on-error: true
+        run: docker run --rm "${{ env.CI_IMAGE }}" ruff check --select S src/repoguard
 
       - name: Python dependency vulnerability audit (advisory, container)
         continue-on-error: true
@@ -134,10 +134,10 @@ jobs:
 
       - name: Verify dependency consistency & core imports (container)
         run: |
-          docker run --rm "${{ env.CI_IMAGE }}" bash -euo pipefail -c '
-            python -m pip check
-            python -c "import repoguard, torch, transformers, sentence_transformers, mlflow, faiss; print(\"Imports OK:\", torch.__version__, transformers.__version__, mlflow.__version__)"
-          '
+          docker run --rm -i "${{ env.CI_IMAGE }}" bash -euo pipefail <<'EOF'
+          python -m pip check
+          python -c 'import repoguard, torch, transformers, sentence_transformers, mlflow, faiss; print("Imports OK:", torch.__version__, transformers.__version__, mlflow.__version__)'
+          EOF
 
       - name: Run Layer 1 fast unit tests (CPU, deterministic fixtures & mocks)
         run: |

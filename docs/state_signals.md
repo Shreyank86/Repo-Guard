@@ -96,3 +96,33 @@ Reading the table:
 ## 6. Change control
 
 Changing a definition here changes the policy's observation space. Bump `SIGNALS_VERSION`, update this table and `tests/unit/test_signals.py`, and get Member 3's review before merging.
+
+---
+
+## 7. Repaired 18-Dimensional RL `StateVector` Mapping (P0-6 Remediation)
+
+`RepoGuardEnv` constructs `StateVector` via `StateVector.from_free_signals(sig, risk_lambda=...)` (`src/repoguard/schemas.py`). Every dimension returned by `StateVector.to_tensor()` is normalized into `[0.0, 1.0]` with zero dead/placeholder features:
+
+| Index | Field | Source / Update Rule | Normalization |
+|---|---|---|---|
+| 0 | `symbol_found` | `FreeSignals.symbol_found` | `[0, 1]` |
+| 1 | `name_similarity` | `FreeSignals.name_similarity` | `[0, 1]` |
+| 2 | `retr_top1` | Initial probe `FreeSignals.retr_top1`; updated after `SEARCH` from active evidence | `[0, 1]` |
+| 3 | `retr_margin` | Initial probe `FreeSignals.retr_margin`; updated after `SEARCH` (`max(0, top1 - top2)`) | `[0, 1]` |
+| 4 | `passage_mentions_symbol` | Initial `FreeSignals.passage_mentions_symbol`; updated from top active evidence | `{0, 1}` |
+| 5 | `stack_match` | `FreeSignals.stack_match` | `{0, 1}` |
+| 6 | `file_found` | `FreeSignals.file_found` (replaces dead `p_exist`) | `[0, 1]` |
+| 7 | `symbol_in_named_file` | `FreeSignals.symbol_in_named_file` (replaces dead `p_in_scope`) | `[0, 1]` |
+| 8 | `evidence_count` | Initially `FreeSignals.evidence_count`; updated after `SEARCH`/`INSPECT` as `min(1, len(above_threshold) / 5)` (replaces dead `p_valid_params`) | `[0, 1]` |
+| 9 | `missing_evidence` | Initially `FreeSignals.missing_evidence`; updated after `SEARCH`/`INSPECT` (replaces dead `p_answerable`) | `{0, 1}` |
+| 10 | `entropy` | Draft generation Shannon entropy (nats), updated when `VERIFY` or terminal answer runs | `min(1.0, entropy / 3.0)` |
+| 11 | `min_token_prob` | Minimum token probability in generated draft | `[0, 1]` |
+| 12 | `verify_support` | Fraction of extracted draft claims marked `VERIFIED` by AST/evidence verification (replaces dead `sample_consistency`) | `[0, 1]` |
+| 13 | `did_search` | `1.0` after `SEARCH` runs | `{0, 1}` |
+| 14 | `did_inspect` | `1.0` after `INSPECT` runs | `{0, 1}` |
+| 15 | `did_verify` | `1.0` after `VERIFY` runs for current evidence; reset to `0.0` if draft invalidated by new `SEARCH`/`INSPECT` | `{0, 1}` |
+| 16 | `tokens_spent` | Cumulative LLM tokens normalized by `token_budget_ref` (2000) | `min(1.0, tokens / 2000)` |
+| 17 | `risk_lambda` | Risk parameter `lambda` in `[0.25, 5.0]` | `lambda / 5.0` |
+
+> **Checkpoint Compatibility Note:** Pre-P0 checkpoints trained earlier (such as legacy 30-episode mock-mode checkpoints in `data/checkpoints/`) expected dead zero placeholders at indices 6–9 and 12 and raw unnormalized `risk_lambda` at index 17. Existing checkpoints remain untouched on disk for auditability, but they are **semantically incompatible** with the repaired `StateVector` and must not be resumed or evaluated for live RL policies.
+

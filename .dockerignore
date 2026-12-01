@@ -36,6 +36,7 @@ htmlcov
 .dvc
 data/repos
 data/indexes
+data/chroma_db
 data/checkpoints
 data/cache
 data/episodes

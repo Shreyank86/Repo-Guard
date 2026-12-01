@@ -29,13 +29,17 @@ if str(ROOT / "src") not in sys.path:
 import numpy as np
 import torch
 
-from repoguard.agent.cache import OperationCache
+from repoguard.agent.cache import DEFAULT_DB_FILE, OperationCache
+from repoguard.agent.config_loader import (
+    build_env_kwargs,
+    build_llm_service,
+    load_runtime_configs,
+)
 from repoguard.agent.dqn import DQNAgent
 from repoguard.agent.environment import RepoGuardEnv, ACTION_LOOKUP
 from repoguard.agent.mlflow_tracker import DEFAULT_MLFLOW_URI, MLflowTrainingTracker
 from repoguard.agent.reinforce import REINFORCEAgent
 from repoguard.evaluation.benchmark import load_benchmark
-from repoguard.llm import LLMService
 from repoguard.repository.indexer import load_index
 from repoguard.schemas import IndexArtifacts
 
@@ -52,6 +56,9 @@ def set_seed(seed: int) -> None:
 
 
 def train() -> None:
+    rl_cfg, model_cfg = load_runtime_configs(ROOT / "configs")
+    rl_section = rl_cfg.get("rl", {})
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--algo",
@@ -92,7 +99,7 @@ def train() -> None:
     parser.add_argument(
         "--cache-db",
         type=Path,
-        default=ROOT / "data/cache/operations.db",
+        default=ROOT / DEFAULT_DB_FILE,
         help="Path to SQLite operation cache file",
     )
     parser.add_argument(
@@ -122,19 +129,19 @@ def train() -> None:
     parser.add_argument(
         "--learning-rate",
         type=float,
-        default=0.0005,
+        default=float(rl_section.get("learning_rate", 0.0005)),
         help="Learning rate",
     )
     parser.add_argument(
         "--batch-size",
         type=int,
-        default=32,
+        default=int(rl_section.get("batch_size", 32)),
         help="Batch size for DQN updates",
     )
     parser.add_argument(
         "--replay-capacity",
         type=int,
-        default=20000,
+        default=int(rl_section.get("replay_buffer_capacity", 20000)),
         help="Replay buffer capacity for DQN",
     )
     parser.add_argument(
@@ -146,8 +153,8 @@ def train() -> None:
     parser.add_argument(
         "--mock",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Use MockLLM for ultra-fast training execution (use --no-mock for live LLM)",
+        default=False,
+        help="Use MockLLM for unit tests/CI (defaults to live LLM; pass --mock for mock mode)",
     )
     parser.add_argument(
         "--log-interval",
@@ -198,36 +205,49 @@ def train() -> None:
     indexes: dict[str, IndexArtifacts] = {name: load_index(args.indexes / name) for name in repo_names}
 
     cache = OperationCache(db_path=args.cache_db)
-    llm = LLMService(mock_mode=args.mock)
+    llm = build_llm_service(
+        model_cfg,
+        mock_mode=args.mock,
+        device_override=args.device,
+        logger_obj=logger,
+    )
 
     env = RepoGuardEnv(
         benchmark_cases=train_cases,
         indexes=indexes,
         llm_service=llm,
         cache=cache,
+        **build_env_kwargs(rl_cfg, model_cfg),
     )
+
+    state_dim = int(rl_section.get("state_dim", 18))
+    action_dim = int(rl_section.get("action_dim", 6))
+    gamma = float(rl_section.get("gamma", 0.99))
 
     # Initialize Agent
     if args.algo == "dqn":
         agent = DQNAgent(
-            state_dim=18,
-            action_dim=6,
+            state_dim=state_dim,
+            action_dim=action_dim,
             learning_rate=args.learning_rate,
+            gamma=gamma,
             buffer_capacity=args.replay_capacity,
             device=args.device,
         )
     else:
         agent = REINFORCEAgent(
-            state_dim=18,
-            action_dim=6,
+            state_dim=state_dim,
+            action_dim=action_dim,
             learning_rate=args.learning_rate,
+            gamma=gamma,
             device=args.device,
         )
 
-    # Exploration schedule
-    epsilon = 1.0
-    epsilon_min = 0.05
-    epsilon_decay = 0.995
+    # Exploration & target sync schedule (aligned with configs/rl_config.yaml)
+    epsilon = float(rl_section.get("epsilon_start", 1.0))
+    epsilon_min = float(rl_section.get("epsilon_end", 0.05))
+    epsilon_decay = float(rl_section.get("epsilon_decay", 0.995))
+    target_update_interval = int(rl_section.get("target_update_interval", 100))
     start_episode = 1
 
     history: list[dict[str, Any]] = []
@@ -293,7 +313,9 @@ def train() -> None:
         "device": args.device,
         "training_split": args.split,
         "llm_mode": "mock" if args.mock else "live",
+        "llm_implementation": llm.runtime_info()["llm_implementation"],
         "model_name": llm.model_name if not args.mock else "MockLLM",
+        "model_revision": llm.revision if not args.mock else None,
         "quantization_bits": llm.quantization_bits if not args.mock else None,
         "benchmark_file": str(args.benchmark),
         "num_training_cases": len(train_cases),
@@ -393,7 +415,7 @@ def train() -> None:
                 # Epsilon decay & target sync for DQN
                 if args.algo == "dqn":
                     epsilon = max(epsilon_min, epsilon * epsilon_decay)
-                    if episode % 50 == 0:
+                    if episode % target_update_interval == 0:
                         agent.sync_target_network()
 
                 recent_rewards.append(episode_reward)

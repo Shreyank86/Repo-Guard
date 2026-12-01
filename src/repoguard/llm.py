@@ -135,8 +135,10 @@ class LLMService:
         torch_dtype: str = "float16",
         mock_mode: bool = False,
         cache_dir: str | None = None,
+        revision: str | None = "main",
     ) -> None:
         self.model_name = model_name
+        self.revision = revision
 
         # Prefer GPU (CUDA) by default; fall back to CPU if GPU or CUDA build is unavailable
         if device is None:
@@ -159,22 +161,55 @@ class LLMService:
         self._model = None
         self._mock_engine = MockLLM(model_name=model_name) if mock_mode else None
 
+    def runtime_info(self) -> dict[str, Any]:
+        """Return explicit LLM implementation and configuration metadata for logs and cache keys."""
+        return {
+            "llm_implementation": "MockLLM" if self.mock_mode else "FrozenHuggingFaceLLM",
+            "model_name": self.model_name,
+            "model_revision": self.revision,
+            "quantization": None if self.mock_mode else f"{self.quantization_bits}-bit",
+            "quantization_bits": None if self.mock_mode else self.quantization_bits,
+            "torch_dtype": None if self.mock_mode else self.torch_dtype,
+            "device": self.device,
+            "mock_mode": self.mock_mode,
+        }
+
     def _init_model(self) -> None:
-        """Lazily load tokenizer and model weights."""
+        """Lazily load tokenizer and model weights. Never falls back to MockLLM on failure."""
         if self.mock_mode or self._model is not None:
             return
 
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        logger.info("Loading tokenizer for %s (cache_dir=%s)...", self.model_name, self.cache_dir)
-        self._tokenizer = AutoTokenizer.from_pretrained(
-            self.model_name,
-            cache_dir=self.cache_dir,
-            trust_remote_code=True,
-        )
+        load_kwargs: dict[str, Any] = {
+            "cache_dir": self.cache_dir,
+            "trust_remote_code": True,
+        }
+        if self.revision:
+            load_kwargs["revision"] = self.revision
+
+        try:
+            logger.info(
+                "Loading tokenizer for %s (revision=%s, cache_dir=%s)...",
+                self.model_name,
+                self.revision,
+                self.cache_dir,
+            )
+            self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, **load_kwargs)
+        except Exception as exc:
+            raise ModelInferenceError(
+                f"Failed to load tokenizer for live model {self.model_name!r} "
+                f"(revision={self.revision!r}): {exc}. Refusing to fall back to MockLLM."
+            ) from exc
 
         use_cuda = self.device == "cuda" and torch.cuda.is_available()
-        logger.info("Initializing %s on %s (CUDA available: %s)", self.model_name, self.device, use_cuda)
+        logger.info(
+            "Initializing %s (revision=%s) on %s (CUDA available: %s)",
+            self.model_name,
+            self.revision,
+            self.device,
+            use_cuda,
+        )
 
         if use_cuda and self.quantization_bits == 4:
             try:
@@ -201,13 +236,12 @@ class LLMService:
                     bnb_4bit_compute_dtype=torch.float16,
                     bnb_4bit_use_double_quant=True,
                 )
-                logger.info("Loading %s with 4-bit NF4 quantization for 6GB VRAM budget...", self.model_name)
+                logger.info("Loading %s with 4-bit NF4 quantization for VRAM budget...", self.model_name)
                 self._model = AutoModelForCausalLM.from_pretrained(
                     self.model_name,
                     quantization_config=bnb_config,
                     device_map="auto",
-                    cache_dir=self.cache_dir,
-                    trust_remote_code=True,
+                    **load_kwargs,
                 )
                 # When device_map="auto" is used, bitsandbytes / accelerate already places the model on GPU.
                 try:
@@ -233,23 +267,28 @@ class LLMService:
                 has_accelerate = False
 
             logger.info("Loading %s in %s on %s...", self.model_name, dtype, target_device)
-            if use_cuda and has_accelerate:
-                self._model = AutoModelForCausalLM.from_pretrained(
-                    self.model_name,
-                    torch_dtype=dtype,
-                    device_map="auto",
-                    cache_dir=self.cache_dir,
-                    trust_remote_code=True,
-                )
-            else:
-                self._model = AutoModelForCausalLM.from_pretrained(
-                    self.model_name,
-                    torch_dtype=dtype,
-                    cache_dir=self.cache_dir,
-                    low_cpu_mem_usage=False,
-                    trust_remote_code=True,
-                )
-                self._model = self._model.to(target_device)
+            try:
+                if use_cuda and has_accelerate:
+                    self._model = AutoModelForCausalLM.from_pretrained(
+                        self.model_name,
+                        torch_dtype=dtype,
+                        device_map="auto",
+                        **load_kwargs,
+                    )
+                else:
+                    self._model = AutoModelForCausalLM.from_pretrained(
+                        self.model_name,
+                        torch_dtype=dtype,
+                        low_cpu_mem_usage=False,
+                        **load_kwargs,
+                    )
+                    self._model = self._model.to(target_device)
+            except Exception as exc:
+                raise ModelInferenceError(
+                    f"Failed to load live model weights for {self.model_name!r} "
+                    f"(revision={self.revision!r}, device={target_device}): {exc}. "
+                    "Refusing to fall back to MockLLM."
+                ) from exc
 
         self._model.eval()
         logger.info("Model %s loaded successfully.", self.model_name)
@@ -421,8 +460,8 @@ class LLMService:
 _default_service: LLMService | None = None
 
 
-def get_llm_service(mock_mode: bool = True, device: str | None = None) -> LLMService:
-    """Return or initialize default LLM service (prefers CUDA GPU with fallback to CPU)."""
+def get_llm_service(mock_mode: bool = False, device: str | None = None) -> LLMService:
+    """Return or initialize default LLM service (live Qwen by default; MockLLM is explicit opt-in)."""
     global _default_service
     if _default_service is None or _default_service.mock_mode != mock_mode:
         _default_service = LLMService(

@@ -14,12 +14,21 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 from pathlib import Path
 
-from repoguard.agent.cache import OperationCache
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from repoguard.agent.cache import DEFAULT_DB_FILE, OperationCache
+from repoguard.agent.config_loader import (
+    build_env_kwargs,
+    build_llm_service,
+    load_runtime_configs,
+)
 from repoguard.agent.environment import RepoGuardEnv, ACTION_LOOKUP
 from repoguard.evaluation.benchmark import load_benchmark
-from repoguard.llm import LLMService
 from repoguard.repository.indexer import load_index
 from repoguard.schemas import IndexArtifacts
 
@@ -28,6 +37,7 @@ logger = logging.getLogger("run_episodes")
 
 
 def main() -> None:
+    rl_cfg, model_cfg = load_runtime_configs(ROOT / "configs")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--benchmark",
@@ -50,7 +60,7 @@ def main() -> None:
     parser.add_argument(
         "--cache-db",
         type=Path,
-        default=Path("data/cache/operations.db"),
+        default=ROOT / DEFAULT_DB_FILE,
         help="Path to persistent SQLite operation cache",
     )
     parser.add_argument(
@@ -67,9 +77,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--mock",
-        action="store_true",
-        default=True,
-        help="Use MockLLM for instant generation",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Use MockLLM for unit tests/CI (defaults to live LLM; pass --mock for mock mode)",
     )
 
     args = parser.parse_args()
@@ -94,13 +104,14 @@ def main() -> None:
     indexes: dict[str, IndexArtifacts] = {name: load_index(args.indexes / name) for name in repo_names}
 
     cache = OperationCache(db_path=args.cache_db)
-    llm = LLMService(mock_mode=args.mock)
+    llm = build_llm_service(model_cfg, mock_mode=args.mock, logger_obj=logger)
 
     env = RepoGuardEnv(
         benchmark_cases=cases,
         indexes=indexes,
         llm_service=llm,
         cache=cache,
+        **build_env_kwargs(rl_cfg, model_cfg),
     )
 
     total_transitions = 0
