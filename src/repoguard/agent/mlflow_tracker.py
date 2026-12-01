@@ -7,7 +7,6 @@ import json
 import logging
 import tempfile
 import traceback
-import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
