@@ -24,11 +24,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from repoguard.agent.cache import OperationCache
+from repoguard.agent.cache import DEFAULT_DB_FILE, OperationCache
+from repoguard.agent.config_loader import (
+    build_env_kwargs,
+    build_llm_service,
+    load_runtime_configs,
+)
 from repoguard.agent.environment import RepoGuardEnv, ACTION_LOOKUP
 from repoguard.agent.policy import RepoGuardPolicy
 from repoguard.evaluation.benchmark import load_benchmark
-from repoguard.llm import LLMService
 from repoguard.repository.indexer import load_index
 from repoguard.schemas import IndexArtifacts, RLAction
 
@@ -39,6 +43,7 @@ LAMBDA_LEVELS = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0]
 
 
 def evaluate() -> None:
+    rl_cfg, model_cfg = load_runtime_configs(ROOT / "configs")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--policy",
@@ -73,14 +78,14 @@ def evaluate() -> None:
     parser.add_argument(
         "--cache-db",
         type=Path,
-        default=ROOT / "data/cache/operations.db",
+        default=ROOT / DEFAULT_DB_FILE,
         help="Path to SQLite operation cache file",
     )
     parser.add_argument(
         "--mock",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Use MockLLM for instant evaluation (use --no-mock for live LLM)",
+        default=False,
+        help="Use MockLLM for unit tests/CI (defaults to live LLM; pass --mock for mock mode)",
     )
 
     args = parser.parse_args()
@@ -106,8 +111,14 @@ def evaluate() -> None:
     indexes: dict[str, IndexArtifacts] = {name: load_index(args.indexes / name) for name in repo_names}
 
     cache = OperationCache(db_path=args.cache_db)
-    llm = LLMService(mock_mode=args.mock)
-    env = RepoGuardEnv(benchmark_cases=cases, indexes=indexes, llm_service=llm, cache=cache)
+    llm = build_llm_service(model_cfg, mock_mode=args.mock, logger_obj=logger)
+    env = RepoGuardEnv(
+        benchmark_cases=cases,
+        indexes=indexes,
+        llm_service=llm,
+        cache=cache,
+        **build_env_kwargs(rl_cfg, model_cfg),
+    )
 
     results_rows = []
 

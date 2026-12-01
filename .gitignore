@@ -55,6 +55,7 @@ yarn-error.log*
 # ML Artefacts, Indexes & Large Datasets (DO NOT COMMIT)
 data/indexes/*
 !data/indexes/.gitkeep
+data/chroma_db/
 data/repos/*
 !data/repos/.gitkeep
 data/experiments/*

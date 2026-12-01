@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from repoguard.agent.environment import ACTION_LOOKUP, RepoGuardEnv
+from repoguard.llm import LLMService
 from repoguard.schemas import RLAction
 
 
@@ -15,6 +16,7 @@ def env(ci_benchmark_workspace):
     return RepoGuardEnv(
         benchmark_cases=cases,
         indexes=indexes,
+        llm_service=LLMService(mock_mode=True),
         c_token=0.2,
         token_budget_ref=2000,
         c_step=0.01,
