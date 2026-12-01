@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1.7
+# RepoGuard CI Execution Container (CPU-only)
+# Dedicated CI image for linting, static analysis, unit/integration tests, and CLI checks.
+# Kept separate from any production deployment Dockerfile.
+
+FROM python:3.10.16-slim-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    TOKENIZERS_PARALLELISM=false \
+    MLFLOW_DISABLE_AGENT_HINT=1 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+# Install Python dependencies first for optimal Docker layer caching
+COPY requirements.txt pyproject.toml setup.py README.md /workspace/
+
+# Install CPU-only PyTorch explicitly before requirements.txt so CUDA wheels are never pulled,
+# then install project dependencies from requirements.txt plus MLflow and pinned CI tooling.
+RUN python -m pip install --upgrade "pip>=24.0,<27.0" \
+    && python -m pip install "torch>=2.1.0" --index-url https://download.pytorch.org/whl/cpu \
+    && python -m pip install -r requirements.txt \
+    && python -m pip install \
+        "mlflow>=2.10.0" \
+        "ruff==0.17.6" \
+        "pytest-cov>=4.1.0" \
+        "mypy>=1.8.0" \
+        "types-pyyaml>=6.0.12" \
+        "pip-audit>=2.7.0"
+
+# Copy application source, scripts, configs, deterministic test fixtures, and CI workflow
+COPY src/ /workspace/src/
+COPY scripts/ /workspace/scripts/
+COPY configs/ /workspace/configs/
+COPY tests/ /workspace/tests/
+COPY data/retrieval/ /workspace/data/retrieval/
+COPY .github/workflows/ci.yml /workspace/.github/workflows/ci.yml
+
+# Install RepoGuard in editable mode without re-resolving dependencies
+RUN python -m pip install -e . --no-deps \
+    && python -m pip check
+
+# Run container as non-root user for realistic Linux file permissions
+RUN useradd -m -u 1000 ciuser && chown -R ciuser:ciuser /workspace
+USER ciuser
+
+CMD ["pytest", "-m", "not integration and not dvc_data", "-v", "--tb=short"]

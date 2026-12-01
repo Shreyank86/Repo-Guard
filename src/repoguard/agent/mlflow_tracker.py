@@ -203,9 +203,8 @@ class MLflowTrainingTracker:
                 metrics["epsilon"] = float(epsilon)
             if replay_buffer_size is not None:
                 metrics["replay_buffer_size"] = float(replay_buffer_size)
-        elif algo.lower() == "reinforce":
-            if baseline is not None:
-                metrics["baseline_value"] = float(baseline)
+        elif algo.lower() == "reinforce" and baseline is not None:
+            metrics["baseline_value"] = float(baseline)
 
         self._mlflow.log_metrics(metrics, step=episode)
 

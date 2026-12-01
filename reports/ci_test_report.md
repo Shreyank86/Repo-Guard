@@ -1,4 +1,4 @@
-# RepoGuard — Stage 1 GitHub Actions CI & Layered Testing Report
+﻿# RepoGuard — Stage 1 GitHub Actions CI & Layered Testing Report
 
 **Date:** December 1, 2026  
 **Workflow File:** [`.github/workflows/ci.yml`](file:///c:/Users/shrey/Desktop/Project/Repo-Guard/.github/workflows/ci.yml)  
