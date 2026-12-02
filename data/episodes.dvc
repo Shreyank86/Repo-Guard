@@ -1,0 +1,6 @@
+outs:
+- md5: 79233ceed726a9c5d084cf6db97d0a67.dir
+  size: 136443
+  nfiles: 1
+  hash: md5
+  path: episodes
