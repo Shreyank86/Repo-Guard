@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repoguard_v2"
+version = "2.0.0"
+description = "Risk-aware RL controller for repository-grounded code question answering."
+requires-python = ">=3.11"
+# Deliberately small: BM25 and LSA dense retrieval are implemented with numpy only.
+dependencies = [
+    "numpy>=1.24",
+    "pyyaml>=6.0",
+    "torch>=2.1",
+]
+
+[project.optional-dependencies]
+# Only needed for the real Qwen backend (Colab GPU). Never installed automatically.
+llm = ["transformers>=4.40", "accelerate>=0.26", "bitsandbytes>=0.43"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+repoguard2 = "repoguard_v2.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"

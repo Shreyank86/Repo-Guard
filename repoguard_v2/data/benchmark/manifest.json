@@ -1,0 +1,82 @@
+{
+  "benchmark_version": "rg2-bench-v1",
+  "splits": {
+    "train": {
+      "file": "train.jsonl",
+      "sha256": "681600233d6b9aa0f5b191c1bc3f431883cd4131fd5dea38a5d9eab49e54b955",
+      "questions": 253,
+      "answerable": 154,
+      "repos": [
+        "cachetools",
+        "humanize",
+        "python-dotenv",
+        "python-slugify",
+        "schedule",
+        "toolz"
+      ],
+      "categories": {
+        "ambiguous": 7,
+        "callers": 18,
+        "class": 17,
+        "cross_file_call": 18,
+        "file": 16,
+        "function": 24,
+        "import": 21,
+        "method": 16,
+        "near_miss": 30,
+        "out_of_scope": 18,
+        "parameter": 24,
+        "wrong_parameter": 24,
+        "wrong_path": 20
+      }
+    },
+    "validation": {
+      "file": "validation.jsonl",
+      "sha256": "76ee2c3d3dabbaa923d57e1321885b86e76a520f3b40b195f176d67f3374ba15",
+      "questions": 90,
+      "answerable": 58,
+      "repos": [
+        "itsdangerous",
+        "tomli"
+      ],
+      "categories": {
+        "callers": 6,
+        "class": 8,
+        "cross_file_call": 6,
+        "file": 6,
+        "function": 8,
+        "import": 8,
+        "method": 8,
+        "near_miss": 10,
+        "out_of_scope": 6,
+        "parameter": 8,
+        "wrong_parameter": 8,
+        "wrong_path": 8
+      }
+    },
+    "test": {
+      "file": "test.jsonl",
+      "sha256": "f4480516f1bd7dbde04f63082212d20415f28326c695ba010a05e8077ce00840",
+      "questions": 90,
+      "answerable": 58,
+      "repos": [
+        "python-tabulate",
+        "requests"
+      ],
+      "categories": {
+        "callers": 6,
+        "class": 7,
+        "cross_file_call": 7,
+        "file": 6,
+        "function": 8,
+        "import": 8,
+        "method": 8,
+        "near_miss": 10,
+        "out_of_scope": 6,
+        "parameter": 8,
+        "wrong_parameter": 8,
+        "wrong_path": 8
+      }
+    }
+  }
+}
