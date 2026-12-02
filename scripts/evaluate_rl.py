@@ -15,31 +15,45 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import logging
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
+from repoguard.agent.action_executor import PROMPT_VERSION
 from repoguard.agent.cache import DEFAULT_DB_FILE, OperationCache
 from repoguard.agent.config_loader import (
     build_env_kwargs,
     build_llm_service,
     load_runtime_configs,
 )
-from repoguard.agent.environment import RepoGuardEnv, ACTION_LOOKUP
+from repoguard.agent.environment import ACTION_LOOKUP, RepoGuardEnv
 from repoguard.agent.policy import RepoGuardPolicy
 from repoguard.evaluation.benchmark import load_benchmark
+from repoguard.evaluation.generation_metrics import (
+    GenerationCaseInput,
+    HumanReviewedRelevanceEvaluator,
+    build_reproducibility_metadata,
+    evaluate_generation,
+)
 from repoguard.repository.indexer import load_index
 from repoguard.schemas import IndexArtifacts, RLAction
+from repoguard.verification.models import VerdictStatus
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s]: %(message)s")
 logger = logging.getLogger("evaluate_rl")
 
 LAMBDA_LEVELS = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0]
+
+
+def _fmt_metric(val: float | None) -> str | float:
+    return round(val, 4) if val is not None else "N/A"
 
 
 def evaluate() -> None:
@@ -76,6 +90,24 @@ def evaluate() -> None:
         help="Path to output summary CSV",
     )
     parser.add_argument(
+        "--output-json",
+        type=Path,
+        default=None,
+        help="Optional path to structured generation metrics JSON (defaults beside output-csv)",
+    )
+    parser.add_argument(
+        "--relevance-reviews",
+        type=Path,
+        default=None,
+        help="Optional human-reviewed Answer Relevance JSONL under 0-4 rubric",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Optional cap on number of cases evaluated per lambda (default: full split)",
+    )
+    parser.add_argument(
         "--cache-db",
         type=Path,
         default=ROOT / DEFAULT_DB_FILE,
@@ -90,6 +122,14 @@ def evaluate() -> None:
 
     args = parser.parse_args()
     args.output_csv.parent.mkdir(parents=True, exist_ok=True)
+    output_json = args.output_json or args.output_csv.with_suffix(".generation_metrics.json")
+    output_json.parent.mkdir(parents=True, exist_ok=True)
+
+    rel_evaluator = (
+        HumanReviewedRelevanceEvaluator.from_jsonl(args.relevance_reviews)
+        if args.relevance_reviews is not None
+        else None
+    )
 
     logger.info("Loading policy checkpoint from %s", args.policy)
     policy = RepoGuardPolicy(args.policy)
@@ -105,6 +145,8 @@ def evaluate() -> None:
         elif args.split == "train":
             assert len(cases) == 36, f"Expected 36 cases for split 'train', got {len(cases)}"
     assert all(c.split == args.split for c in cases), f"All cases must belong to split '{args.split}'!"
+    if args.limit is not None:
+        cases = cases[: max(1, args.limit)]
     logger.info("[VERIFIED] Evaluating exclusively on %d %s cases (isolated split).", len(cases), args.split)
 
     repo_names = {c.repository_id for c in cases}
@@ -120,7 +162,20 @@ def evaluate() -> None:
         **build_env_kwargs(rl_cfg, model_cfg),
     )
 
-    results_rows = []
+    results_rows: list[dict[str, Any]] = []
+    json_by_lambda: list[dict[str, Any]] = []
+    llm_info = llm.runtime_info()
+    repro_base = build_reproducibility_metadata(
+        dataset_name=args.benchmark.name,
+        dataset_version=getattr(all_cases[0], "benchmark_version", None),
+        repository_commits={k: v.repository.commit for k, v in indexes.items()},
+        model_name=llm_info.get("model_name"),
+        model_revision=llm_info.get("model_revision"),
+        prompt_version=PROMPT_VERSION,
+        index_ids={k: v.index_id for k, v in indexes.items()},
+        evaluated_cases=len(cases),
+        root=ROOT,
+    )
 
     for lam in LAMBDA_LEVELS:
         total = len(cases)
@@ -133,15 +188,17 @@ def evaluate() -> None:
         steps_list = []
         rewards_list = []
         latencies_list = []
+        gen_inputs: list[GenerationCaseInput] = []
 
         for idx, case in enumerate(cases):
             t0 = time.perf_counter()
-            obs, info = env.reset(case_index=idx, risk_lambda=lam)
+            obs, _ = env.reset(case_index=idx, risk_lambda=lam)
             done = False
             ep_steps = 0
             ep_tokens = 0
             ep_reward = 0.0
             final_action = None
+            final_step_info: dict[str, Any] = {}
 
             while not done:
                 mask = env.valid_action_mask()
@@ -153,6 +210,7 @@ def evaluate() -> None:
                 ep_tokens = step_info.get("tokens_spent", 0)
                 ep_reward += reward
                 final_action = action_enum
+                final_step_info = step_info
                 obs = next_obs
 
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -163,13 +221,62 @@ def evaluate() -> None:
 
             if final_action in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE):
                 answered += 1
-                if case.answerable:
-                    correct_answers += 1
-                else:
+                v_res = env.last_verification
+                claims_list = v_res.claims if v_res is not None else []
+                matched_facts = int(final_step_info.get("matched_facts") or 0)
+                required_facts = int(
+                    final_step_info.get("required_facts") or len(case.expected_facts)
+                )
+                has_refuted = any(c.status == VerdictStatus.REFUTED for c in claims_list)
+                all_verified = bool(claims_list) and all(
+                    c.status == VerdictStatus.VERIFIED for c in claims_list
+                )
+
+                if not case.answerable or has_refuted:
                     hallucinations += 1
+                elif (required_facts > 0 and matched_facts == required_facts and all_verified) or (
+                    required_facts == 0 and all_verified
+                ):
+                    correct_answers += 1
+
+                gen_inputs.append(
+                    GenerationCaseInput(
+                        case_id=case.case_id,
+                        repository_id=case.repository_id,
+                        question=case.question,
+                        answer=env.last_draft_text,
+                        abstained=False,
+                        answerable=case.answerable,
+                        expected_facts=list(case.expected_facts),
+                        verification=v_res,
+                        has_evidence=bool(env.evidence_pool),
+                        system=policy.algo,
+                    )
+                )
             elif final_action == RLAction.ABSTAIN:
                 if not case.answerable:
                     correct_abstentions += 1
+                gen_inputs.append(
+                    GenerationCaseInput(
+                        case_id=case.case_id,
+                        repository_id=case.repository_id,
+                        question=case.question,
+                        answer="",
+                        abstained=True,
+                        answerable=case.answerable,
+                        expected_facts=list(case.expected_facts),
+                        has_evidence=bool(env.evidence_pool),
+                        system=policy.algo,
+                    )
+                )
+
+        gen_report = evaluate_generation(
+            gen_inputs,
+            indexes,
+            relevance_evaluator=rel_evaluator,
+            metadata={**repro_base, "risk_lambda": lam, "split": args.split, "policy": policy.algo},
+        )
+        json_by_lambda.append({"lambda": lam, "generation_metrics": gen_report})
 
         coverage = round(answered / total * 100.0, 1) if total else 0.0
         halluc_rate = round(hallucinations / total * 100.0, 1) if total else 0.0
@@ -189,6 +296,14 @@ def evaluate() -> None:
             "Hallucination Rate (%)": halluc_rate,
             "Accuracy on Answered (%)": acc_answered,
             "Correct Abstention (%)": corr_abst,
+            "Faithfulness": _fmt_metric(gen_report["faithfulness"]),
+            "Answer Relevance": _fmt_metric(gen_report["answer_relevance"]),
+            "Answer Correctness": _fmt_metric(gen_report["answer_correctness"]),
+            "Claim Extraction Coverage": _fmt_metric(gen_report["claim_extraction_coverage"]),
+            "Total Answers": gen_report["total_answers"],
+            "Evaluated Answers": gen_report["evaluated_answers"],
+            "Abstained Answers": gen_report["abstained_answers"],
+            "Unanswerable Answers": gen_report["unanswerable_answers"],
             "Mean Reward": mean_reward,
             "Mean Latency (ms)": mean_latency,
             "Mean Tokens / Query": mean_tok,
@@ -202,6 +317,14 @@ def evaluate() -> None:
             "hallucination_rate_pct": halluc_rate,
             "accuracy_answered_pct": acc_answered,
             "correct_abstention_pct": corr_abst,
+            "faithfulness": gen_report["faithfulness"],
+            "answer_relevance": gen_report["answer_relevance"],
+            "answer_correctness": gen_report["answer_correctness"],
+            "claim_extraction_coverage": gen_report["claim_extraction_coverage"],
+            "total_answers": gen_report["total_answers"],
+            "evaluated_answers": gen_report["evaluated_answers"],
+            "abstained_answers": gen_report["abstained_answers"],
+            "unanswerable_answers": gen_report["unanswerable_answers"],
             "mean_reward": mean_reward,
             "mean_latency_ms": mean_latency,
             "mean_tokens": mean_tok,
@@ -209,15 +332,15 @@ def evaluate() -> None:
         }
         results_rows.append(row)
         logger.info(
-            "Lambda %4.2f | Coverage: %5.1f%% | Hallucination: %5.1f%% | Acc: %5.1f%% | Abstain: %5.1f%% | Mean Tokens: %5.1f | Mean Reward: %6.3f | Latency: %5.1f ms",
+            "Lambda %4.2f | Coverage: %5.1f%% | Faithfulness: %s | Correctness: %s | Relevance: %s | Acc: %5.1f%% | Abstain: %5.1f%% | Mean Reward: %6.3f",
             lam,
             coverage,
-            halluc_rate,
+            row["Faithfulness"],
+            row["Answer Correctness"],
+            row["Answer Relevance"],
             acc_answered,
             corr_abst,
-            mean_tok,
             mean_reward,
-            mean_latency,
         )
 
     # Write CSV summary
@@ -227,7 +350,21 @@ def evaluate() -> None:
         writer.writeheader()
         writer.writerows(results_rows)
 
-    logger.info("Saved evaluation report to %s", args.output_csv)
+    output_json.write_text(
+        json.dumps(
+            {
+                "metadata": repro_base,
+                "policy_checkpoint": str(args.policy),
+                "split": args.split,
+                "llm_mode": "mock" if args.mock else "live",
+                "results_by_lambda": json_by_lambda,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    logger.info("Saved evaluation report to %s and %s", args.output_csv, output_json)
 
 
 if __name__ == "__main__":
