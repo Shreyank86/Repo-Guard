@@ -187,7 +187,12 @@ class LLMService:
     def runtime_info(self) -> dict[str, Any]:
         """Return explicit LLM implementation and configuration metadata for logs and cache keys."""
         cuda_avail = bool(torch.cuda.is_available())
-        gpu_name = torch.cuda.get_device_name(0) if cuda_avail else None
+        gpu_name = None
+        if cuda_avail:
+            try:
+                gpu_name = torch.cuda.get_device_name(0)
+            except Exception:
+                gpu_name = None
         return {
             "llm_implementation": "MockLLM" if self.mock_mode else "FrozenHuggingFaceLLM",
             "model_name": self.model_name,

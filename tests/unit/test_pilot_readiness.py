@@ -287,6 +287,8 @@ def test_checkpoint_schema_version_and_legacy_rejection(tmp_path: Path):
 
 def test_pilot_20_manifest_integrity():
     manifest_path = ROOT / "data/pilot/pilot_20_questions.jsonl"
+    if not manifest_path.exists():
+        pytest.skip("data/pilot/pilot_20_questions.jsonl not present in CI container")
     cases = load_benchmark(manifest_path)
     assert len(cases) == 20
     assert len({c.case_id for c in cases}) == 20
