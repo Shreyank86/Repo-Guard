@@ -525,9 +525,11 @@ def test_evaluate_rl_cli_outputs_metrics_without_touching_reward_or_repo_files(
     assert payload["metadata"]["dataset_name"] == bench_path.name
     assert payload["metadata"]["metric_implementation_version"] == "1.0.0"
 
-    # Benchmark file on disk remains untouched
-    loaded = load_benchmark(ROOT / "data/questions/phase2_benchmark_v1.jsonl")
-    assert len(loaded) == 60
+    # Benchmark files on disk remain untouched (CI fixture always present; DVC benchmark when checked out)
+    assert len(load_benchmark(ROOT / "tests/fixtures/benchmark_ci_fixture.jsonl")) == 6
+    dvc_benchmark = ROOT / "data/questions/phase2_benchmark_v1.jsonl"
+    if dvc_benchmark.is_file():
+        assert len(load_benchmark(dvc_benchmark)) == 60
 
 
 def test_evaluate_phase2_cli_supports_relevance_reviews_and_reproducibility_metadata(
