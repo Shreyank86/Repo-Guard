@@ -167,12 +167,14 @@ class RepoGuardEnv(Env):
         self.current_executor: ActionExecutor | None = None
         self.current_lambda: float = 1.0
         self.current_step: int = 0
+        self.done: bool = False
         self.tokens_spent: int = 0
         self.evidence_pool: list[Evidence] = []
         self.last_draft_text: str = ""
         self.last_draft_context_hash: str | None = None
         self.last_draft_mode: str | None = None
         self.last_verification: VerificationResult | None = None
+        self.last_generation_result: Any = None
         self._charged_draft_keys: set[tuple[str, str]] = set()
         self.state: StateVector = StateVector()
 
@@ -261,6 +263,7 @@ class RepoGuardEnv(Env):
         self.last_draft_context_hash = ctx_hash
         self.last_draft_mode = mode
         self.last_verification = None
+        self.last_generation_result = res.metadata.get("generation_result")
 
         self.state.entropy = normalize_entropy(res.metadata.get("entropy", 0.0))
         self.state.min_token_prob = float(
@@ -280,8 +283,9 @@ class RepoGuardEnv(Env):
         Index order:
         0: SEARCH, 1: INSPECT, 2: VERIFY, 3: ANSWER, 4: ANSWER_WITH_EVIDENCE, 5: ABSTAIN
         """
-        if self.current_step >= self.max_steps:
-            # Must take a terminal action if budget exhausted
+        # Enforce strict max_steps bound: final allowed step (current_step == max_steps - 1)
+        # must choose a terminal action so env.step() never exceeds max_steps.
+        if self.current_step >= max(0, self.max_steps - 1):
             return [False, False, False, True, len(self.evidence_pool) > 0, True]
 
         mask = [
@@ -345,12 +349,14 @@ class RepoGuardEnv(Env):
         self.state = StateVector.from_free_signals(sig, risk_lambda=self.current_lambda)
 
         self.current_step = 0
+        self.done = False
         self.tokens_spent = 0
         self.evidence_pool = []
         self.last_draft_text = ""
         self.last_draft_context_hash = None
         self.last_draft_mode = None
         self.last_verification = None
+        self.last_generation_result = None
         self._charged_draft_keys = set()
 
         info = {
@@ -407,6 +413,9 @@ class RepoGuardEnv(Env):
 
     def step(self, action: int | RLAction) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         """Execute one step in the environment."""
+        if self.done:
+            raise RuntimeError("Episode has already terminated; call reset() before stepping again.")
+
         if isinstance(action, int):
             action_enum = ACTION_LOOKUP[action]
         else:
@@ -418,6 +427,7 @@ class RepoGuardEnv(Env):
             step_reward = -0.1
             self.current_step += 1
             done = self.current_step >= self.max_steps
+            self.done = done
             return (
                 np.array(self.state.to_tensor(), dtype=np.float32),
                 step_reward,
@@ -471,7 +481,8 @@ class RepoGuardEnv(Env):
             v_action = self.current_executor.execute_verify(self.last_draft_text)
             v_res: VerificationResult = v_action.output
             self.last_verification = v_res
-            self.state.did_verify = 1.0
+            if v_action.success:
+                self.state.did_verify = 1.0
 
             if v_res.claims:
                 refuted_any = any(c.status == VerdictStatus.REFUTED for c in v_res.claims)
@@ -492,6 +503,7 @@ class RepoGuardEnv(Env):
 
         elif action_enum in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE):
             done = True
+            self.current_step += 1
             mode = "evidence" if action_enum == RLAction.ANSWER_WITH_EVIDENCE else "direct"
             gen_action, charged_tokens = self._generate_and_store_draft(mode)
             step_tokens = charged_tokens
@@ -514,6 +526,7 @@ class RepoGuardEnv(Env):
 
         elif action_enum == RLAction.ABSTAIN:
             done = True
+            self.current_step += 1
             nearest = self.current_signals.nearest_symbol if self.current_signals else None
             abstain_res = self.current_executor.execute_abstain(nearest)
 
@@ -526,15 +539,19 @@ class RepoGuardEnv(Env):
 
         # Update normalized LLM token usage in state
         self.state.tokens_spent = min(1.0, float(self.tokens_spent) / float(self.token_budget_ref))
+        self.done = done
 
         if done:
             token_penalty = self.c_token * min(
                 1.0, float(self.tokens_spent) / float(self.token_budget_ref)
             )
-            step_penalty = self.c_step * float(self.current_step)
+            # Non-terminal steps already incurred -c_step once per step; do not double-count here.
+            step_penalty = 0.0
+            cumulative_step_penalty = self.c_step * float(max(0, self.current_step - 1))
             reward = final_outcome_reward - token_penalty - step_penalty
             extra_info["token_penalty"] = round(token_penalty, 6)
             extra_info["step_penalty"] = round(step_penalty, 6)
+            extra_info["cumulative_step_penalty"] = round(cumulative_step_penalty, 6)
         else:
             reward = step_reward
 
