@@ -23,6 +23,10 @@ from repoguard.evaluation.benchmark_scoring import (  # noqa: E402
     evaluate_predictions,
     summarize,
 )
+from repoguard.evaluation.generation_metrics import (  # noqa: E402
+    AnswerRelevanceReview,
+    build_reproducibility_metadata,
+)
 from repoguard.exceptions import RepoGuardError  # noqa: E402
 from repoguard.retrieval import Retriever  # noqa: E402
 from repoguard.retrieval.metrics import EvalReport, evaluate_cases  # noqa: E402
@@ -117,22 +121,40 @@ def main() -> None:
     mode.add_argument("--retrieval-only", action="store_true")
     mode.add_argument("--predictions", type=Path, nargs="+")
     parser.add_argument("--reviews", type=Path, help="Optional independently reviewed answers.")
+    parser.add_argument(
+        "--relevance-reviews",
+        type=Path,
+        help="Optional 0-4 rubric Answer Relevance reviews JSONL.",
+    )
     args = parser.parse_args()
     if args.reviews and not args.predictions:
         parser.error("--reviews requires --predictions.")
+    if args.relevance_reviews and not args.predictions:
+        parser.error("--relevance-reviews requires --predictions.")
 
     try:
         all_cases = load_benchmark(args.benchmark)
         cases = [row for row in all_cases if args.split in ("all", row.split)]
         indexes = validate_indexes(cases, args.indexes)
+        repo_commits = {key: index.repository.commit for key, index in indexes.items()}
+        index_ids = {key: index.index_id for key, index in indexes.items()}
+        repro_meta = build_reproducibility_metadata(
+            dataset_name=args.benchmark.name,
+            dataset_version=all_cases[0].benchmark_version,
+            repository_commits=repo_commits,
+            index_ids=index_ids,
+            evaluated_cases=len(cases),
+            root=ROOT,
+        )
         report = {
+            **repro_meta,
             "benchmark_version": all_cases[0].benchmark_version,
             "benchmark_sha256": hashlib.sha256(
                 args.benchmark.read_text(encoding="utf-8").encode("utf-8")
             ).hexdigest(),
             "split": args.split,
             "case_count": len(cases),
-            "index_ids": {key: index.index_id for key, index in indexes.items()},
+            "index_ids": index_ids,
         }
         if args.validate_only:
             print(json.dumps(report, indent=2))
@@ -143,7 +165,20 @@ def main() -> None:
         else:
             rows = [row for path in args.predictions for row in read_jsonl(path, Prediction)]
             reviews = read_jsonl(args.reviews, AnswerReview) if args.reviews else []
-            scored = evaluate_predictions(cases, rows, indexes, reviews)
+            rel_reviews = (
+                read_jsonl(args.relevance_reviews, AnswerRelevanceReview)
+                if args.relevance_reviews
+                else []
+            )
+            scored = evaluate_predictions(
+                cases,
+                rows,
+                indexes,
+                reviews,
+                relevance_reviews=rel_reviews,
+            )
+            report["model_name"] = rows[0].generation.model
+            report["model_revision"] = rows[0].generation.revision
             report["generation"] = rows[0].generation.model_dump(mode="json")
             report["systems"] = _scores(scored)
             details = [row.model_dump(mode="json") for row in scored]
