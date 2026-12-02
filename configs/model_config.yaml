@@ -4,6 +4,10 @@ model:
   device: "cuda"
   torch_dtype: "float16"
   quantization_bits: 4
+  strict_gpu_nf4: false
+  max_input_tokens: 2048
+
+generation:
   max_new_tokens: 128
   temperature: 0.1
   top_p: 0.95

@@ -44,6 +44,8 @@ DEFAULT_MODEL_CONFIG: dict[str, Any] = {
         "device": "cuda",
         "torch_dtype": "float16",
         "quantization_bits": 4,
+        "strict_gpu_nf4": False,
+        "max_input_tokens": 2048,
     },
     "generation": {
         "max_new_tokens": 128,
@@ -51,8 +53,39 @@ DEFAULT_MODEL_CONFIG: dict[str, Any] = {
         "top_p": 0.95,
         "repetition_penalty": 1.05,
         "trust_remote_code": True,
+        "system_prompt": "",
     },
 }
+
+_MODEL_ALLOWED_KEYS = frozenset(DEFAULT_MODEL_CONFIG["model"].keys())
+_GENERATION_ALLOWED_KEYS = frozenset(DEFAULT_MODEL_CONFIG["generation"].keys())
+_MISPLACED_GEN_KEYS = frozenset({"max_new_tokens", "temperature", "top_p", "repetition_penalty", "trust_remote_code", "system_prompt"})
+
+
+def validate_model_config(model_cfg: dict[str, Any]) -> None:
+    """Validate model_config.yaml structure and reject misplaced/unknown keys."""
+    unknown_top = set(model_cfg.keys()) - {"model", "generation"}
+    if unknown_top:
+        raise ValueError(f"Unknown top-level sections in model_config: {sorted(unknown_top)}")
+
+    model_section = model_cfg.get("model", {})
+    if not isinstance(model_section, dict):
+        raise ValueError("'model' section in model_config must be a mapping.")
+    misplaced = set(model_section.keys()) & _MISPLACED_GEN_KEYS
+    if misplaced:
+        raise ValueError(
+            f"Generation keys {sorted(misplaced)} must be placed under 'generation:', not 'model:'."
+        )
+    unknown_model = set(model_section.keys()) - _MODEL_ALLOWED_KEYS
+    if unknown_model:
+        raise ValueError(f"Unknown keys under 'model:' in model_config: {sorted(unknown_model)}")
+
+    gen_section = model_cfg.get("generation", {})
+    if not isinstance(gen_section, dict):
+        raise ValueError("'generation' section in model_config must be a mapping.")
+    unknown_gen = set(gen_section.keys()) - _GENERATION_ALLOWED_KEYS
+    if unknown_gen:
+        raise ValueError(f"Unknown keys under 'generation:' in model_config: {sorted(unknown_gen)}")
 
 
 def _merge_defaults(defaults: dict[str, Any], loaded: dict[str, Any] | None) -> dict[str, Any]:
@@ -88,8 +121,14 @@ def load_runtime_configs(
     rl_path = rl_config_path or (base_dir / "rl_config.yaml")
     model_path = model_config_path or (base_dir / "model_config.yaml")
 
-    rl_cfg = _merge_defaults(DEFAULT_RL_CONFIG, load_yaml_config(rl_path))
-    model_cfg = _merge_defaults(DEFAULT_MODEL_CONFIG, load_yaml_config(model_path))
+    rl_loaded = load_yaml_config(rl_path)
+    model_loaded = load_yaml_config(model_path)
+    if model_loaded:
+        validate_model_config(model_loaded)
+
+    rl_cfg = _merge_defaults(DEFAULT_RL_CONFIG, rl_loaded)
+    model_cfg = _merge_defaults(DEFAULT_MODEL_CONFIG, model_loaded)
+    validate_model_config(model_cfg)
     return rl_cfg, model_cfg
 
 
@@ -97,11 +136,17 @@ def build_llm_service(
     model_cfg: dict[str, Any],
     mock_mode: bool,
     device_override: str | None = None,
+    strict_gpu_nf4_override: bool | None = None,
     logger_obj: logging.Logger | None = None,
 ) -> LLMService:
     """Instantiate LLMService from config, log runtime metadata, and prevent silent MockLLM use."""
     log = logger_obj or logging.getLogger(__name__)
     model_section = model_cfg.get("model", {})
+    strict_gpu_nf4 = (
+        bool(strict_gpu_nf4_override)
+        if strict_gpu_nf4_override is not None
+        else bool(model_section.get("strict_gpu_nf4", False))
+    )
 
     llm = LLMService(
         model_name=str(model_section.get("name", "Qwen/Qwen2.5-Coder-3B-Instruct")),
@@ -110,6 +155,8 @@ def build_llm_service(
         torch_dtype=str(model_section.get("torch_dtype", "float16")),
         mock_mode=mock_mode,
         revision=model_section.get("revision", "main"),
+        strict_gpu_nf4=strict_gpu_nf4,
+        max_input_tokens=int(model_section.get("max_input_tokens", 2048)),
     )
     info = llm.runtime_info()
     log.info(

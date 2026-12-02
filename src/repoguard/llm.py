@@ -136,12 +136,34 @@ class LLMService:
         mock_mode: bool = False,
         cache_dir: str | None = None,
         revision: str | None = "main",
+        strict_gpu_nf4: bool = False,
+        max_input_tokens: int = 2048,
     ) -> None:
         self.model_name = model_name
         self.revision = revision
+        self.strict_gpu_nf4 = bool(strict_gpu_nf4)
+        self.max_input_tokens = int(max_input_tokens)
 
-        # Prefer GPU (CUDA) by default; fall back to CPU if GPU or CUDA build is unavailable
-        if device is None:
+        if self.strict_gpu_nf4 and mock_mode:
+            raise ModelInferenceError("strict_gpu_nf4=True cannot be combined with mock_mode=True.")
+
+        if self.strict_gpu_nf4:
+            if not torch.cuda.is_available():
+                raise ModelInferenceError(
+                    "strict_gpu_nf4=True requires CUDA, but torch.cuda.is_available() is False. "
+                    "Refusing CPU fallback."
+                )
+            if device is not None and device != "cuda":
+                raise ModelInferenceError(
+                    f"strict_gpu_nf4=True requires device='cuda', got {device!r}. Refusing CPU fallback."
+                )
+            if quantization_bits != 4:
+                raise ModelInferenceError(
+                    f"strict_gpu_nf4=True requires quantization_bits=4, got {quantization_bits}."
+                )
+            self.device = "cuda"
+        elif device is None:
+            # Prefer GPU (CUDA) by default; fall back to CPU if GPU or CUDA build is unavailable
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
         elif device == "cuda" and not torch.cuda.is_available():
             logger.warning(
@@ -159,19 +181,32 @@ class LLMService:
 
         self._tokenizer = None
         self._model = None
+        self._active_quantization: str | None = "mock" if mock_mode else None
         self._mock_engine = MockLLM(model_name=model_name) if mock_mode else None
 
     def runtime_info(self) -> dict[str, Any]:
         """Return explicit LLM implementation and configuration metadata for logs and cache keys."""
+        cuda_avail = bool(torch.cuda.is_available())
+        gpu_name = None
+        if cuda_avail:
+            try:
+                gpu_name = torch.cuda.get_device_name(0)
+            except Exception:
+                gpu_name = None
         return {
             "llm_implementation": "MockLLM" if self.mock_mode else "FrozenHuggingFaceLLM",
             "model_name": self.model_name,
             "model_revision": self.revision,
             "quantization": None if self.mock_mode else f"{self.quantization_bits}-bit",
             "quantization_bits": None if self.mock_mode else self.quantization_bits,
+            "active_quantization": self._active_quantization,
             "torch_dtype": None if self.mock_mode else self.torch_dtype,
             "device": self.device,
             "mock_mode": self.mock_mode,
+            "strict_gpu_nf4": self.strict_gpu_nf4,
+            "cuda_available": cuda_avail,
+            "gpu_name": gpu_name,
+            "model_loaded": self._model is not None,
         }
 
     def _init_model(self) -> None:
@@ -213,6 +248,7 @@ class LLMService:
 
         if use_cuda and self.quantization_bits == 4:
             try:
+                import bitsandbytes as bnb  # noqa: F401
                 from transformers import BitsAndBytesConfig
                 from transformers.modeling_utils import PreTrainedModel
 
@@ -249,14 +285,42 @@ class LLMService:
                         torch.nn.Module.to(self._model, "cuda:0")
                 except Exception:
                     pass
+
+                if self.strict_gpu_nf4:
+                    first_param = next(self._model.parameters(), None)
+                    if first_param is None or first_param.device.type != "cuda":
+                        raise ModelInferenceError(
+                            f"strict_gpu_nf4=True requires model on CUDA, got {getattr(first_param, 'device', None)}."
+                        )
+                    is_4bit = bool(getattr(self._model, "is_loaded_in_4bit", False)) or any(
+                        "4bit" in type(m).__name__.lower() for m in self._model.modules()
+                    )
+                    if not is_4bit:
+                        raise ModelInferenceError(
+                            "strict_gpu_nf4=True requires active 4-bit NF4 quantization, but 4-bit layers were not detected."
+                        )
+                self._active_quantization = "4bit-nf4"
             except Exception as e:
+                if self.strict_gpu_nf4:
+                    raise ModelInferenceError(
+                        f"4-bit NF4 initialization failed under strict_gpu_nf4=True: {e}. "
+                        "Refusing FP16/CPU fallback."
+                    ) from e
                 logger.warning(
                     "4-bit quantization unavailable (%s). Falling back to float16 on %s.",
                     e,
                     "GPU (CUDA)" if use_cuda else "CPU",
                 )
+        elif self.strict_gpu_nf4:
+            raise ModelInferenceError(
+                "strict_gpu_nf4=True requires CUDA and quantization_bits=4. Refusing fallback."
+            )
 
         if not self._model:
+            if self.strict_gpu_nf4:
+                raise ModelInferenceError(
+                    "strict_gpu_nf4=True refused FP16/CPU fallback after 4-bit NF4 load did not produce a model."
+                )
             dtype = torch.float16 if use_cuda else torch.float32
             target_device = "cuda" if use_cuda else "cpu"
 
@@ -283,6 +347,7 @@ class LLMService:
                         **load_kwargs,
                     )
                     self._model = self._model.to(target_device)
+                self._active_quantization = "fp16" if use_cuda else "fp32"
             except Exception as exc:
                 raise ModelInferenceError(
                     f"Failed to load live model weights for {self.model_name!r} "
@@ -317,63 +382,76 @@ class LLMService:
         self._init_model()
         start_time = time.perf_counter()
 
-        # Tokenize prompt
-        inputs = self._tokenizer(prompt, return_tensors="pt")
-        prompt_tokens = inputs.input_ids.shape[1]
-        input_ids = inputs.input_ids.to(self._model.device)
-        attention_mask = inputs.attention_mask.to(self._model.device)
-
-        if torch.cuda.is_available():
-            torch.cuda.reset_peak_memory_stats()
-
-        # Inference with no gradients
+        # Inference with no gradients and guaranteed tensor/VRAM cleanup
         do_sample = temperature > 0.0
-        with torch.no_grad():
-            outputs = self._model.generate(
-                input_ids=input_ids,
-                attention_mask=attention_mask,
-                max_new_tokens=max_new_tokens,
-                do_sample=do_sample,
-                temperature=temperature if do_sample else None,
-                top_p=top_p if do_sample else None,
-                repetition_penalty=repetition_penalty,
-                pad_token_id=self._tokenizer.eos_token_id,
-                output_scores=return_token_stats,
-                return_dict_in_generate=True,
+        inputs = None
+        input_ids = None
+        attention_mask = None
+        outputs = None
+        prompt_tokens = 0
+        try:
+            # Tokenize prompt with explicit truncation
+            inputs = self._tokenizer(
+                prompt,
+                return_tensors="pt",
+                truncation=True,
+                max_length=self.max_input_tokens,
             )
+            prompt_tokens = inputs.input_ids.shape[1]
+            input_ids = inputs.input_ids.to(self._model.device)
+            attention_mask = inputs.attention_mask.to(self._model.device)
 
-        latency_ms = (time.perf_counter() - start_time) * 1000.0
-        generated_sequence = outputs.sequences[0] if hasattr(outputs, "sequences") else outputs[0]
-        generated_ids = generated_sequence[prompt_tokens:]
-        completion_tokens = len(generated_ids)
-        output_text = self._tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
+            if torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()
 
-        # Calculate sequence entropy and min_token_prob if requested
-        entropy = 0.0
-        min_token_prob = 1.0
-        if return_token_stats and hasattr(outputs, "scores") and outputs.scores:
-            step_entropies = []
-            step_min_probs = []
-            for score in outputs.scores:
-                probs = torch.softmax(score[0], dim=-1)
-                log_probs = torch.log_softmax(score[0], dim=-1)
-                # Shannon entropy: - sum(p * log(p))
-                ent = -(probs * log_probs).sum().item()
-                step_entropies.append(ent)
-                step_min_probs.append(probs.max().item())
-            if step_entropies:
-                entropy = round(float(sum(step_entropies) / len(step_entropies)), 4)
-            if step_min_probs:
-                min_token_prob = round(float(min(step_min_probs)), 4)
+            with torch.no_grad():
+                outputs = self._model.generate(
+                    input_ids=input_ids,
+                    attention_mask=attention_mask,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=do_sample,
+                    temperature=temperature if do_sample else None,
+                    top_p=top_p if do_sample else None,
+                    repetition_penalty=repetition_penalty,
+                    pad_token_id=self._tokenizer.eos_token_id,
+                    output_scores=return_token_stats,
+                    return_dict_in_generate=True,
+                )
 
-        peak_vram_mb = 0.0
-        if torch.cuda.is_available():
-            peak_vram_mb = round(torch.cuda.max_memory_allocated() / (1024 * 1024), 2)
+            latency_ms = (time.perf_counter() - start_time) * 1000.0
+            generated_sequence = outputs.sequences[0] if hasattr(outputs, "sequences") else outputs[0]
+            generated_ids = generated_sequence[prompt_tokens:]
+            completion_tokens = len(generated_ids)
+            output_text = self._tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
 
-        # Free cached intermediate activation tensors so VRAM doesn't accumulate across 100 questions
-        del outputs, input_ids, attention_mask
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+            # Calculate sequence entropy and min_token_prob if requested
+            entropy = 0.0
+            min_token_prob = 1.0
+            if return_token_stats and hasattr(outputs, "scores") and outputs.scores:
+                step_entropies = []
+                step_min_probs = []
+                for score in outputs.scores:
+                    probs = torch.softmax(score[0], dim=-1)
+                    log_probs = torch.log_softmax(score[0], dim=-1)
+                    ent = -(probs * log_probs).sum().item()
+                    step_entropies.append(ent)
+                    step_min_probs.append(probs.max().item())
+                if step_entropies:
+                    entropy = round(float(sum(step_entropies) / len(step_entropies)), 4)
+                if step_min_probs:
+                    min_token_prob = round(float(min(step_min_probs)), 4)
+
+            peak_vram_mb = 0.0
+            if torch.cuda.is_available():
+                peak_vram_mb = round(torch.cuda.max_memory_allocated() / (1024 * 1024), 2)
+        except torch.cuda.OutOfMemoryError as exc:
+            raise ModelInferenceError(
+                f"CUDA out of memory during generation (prompt_tokens={prompt_tokens}, max_new_tokens={max_new_tokens}): {exc}"
+            ) from exc
+        finally:
+            del outputs, input_ids, attention_mask, inputs
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
         return GenerationResult(
             text=output_text,

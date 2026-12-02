@@ -10,8 +10,9 @@ Architecture:
 
 from __future__ import annotations
 
-from pathlib import Path
+import contextlib
 import random
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,8 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.distributions import Categorical
+
+from repoguard.agent.dqn import STATE_SCHEMA_VERSION, validate_checkpoint_schema
 
 
 class PolicyNetwork(nn.Module):
@@ -118,7 +121,7 @@ class REINFORCEAgent:
 
         # 4. Policy gradient loss: - sum_t (log_prob_t * A_t)
         policy_loss: list[torch.Tensor] = []
-        for log_prob, advantage in zip(self.saved_log_probs, advantages):
+        for log_prob, advantage in zip(self.saved_log_probs, advantages, strict=False):
             policy_loss.append(-log_prob * advantage)
 
         total_loss = torch.stack(policy_loss).sum()
@@ -151,6 +154,7 @@ class REINFORCEAgent:
 
         checkpoint_data = {
             "algo": "reinforce",
+            "state_schema_version": STATE_SCHEMA_VERSION,
             "policy_net": self.policy_net.state_dict(),
             "optimizer": self.optimizer.state_dict(),
             "state_dim": self.state_dim,
@@ -173,6 +177,12 @@ class REINFORCEAgent:
     def load(self, checkpoint_path: str | Path, restore_rng: bool = True) -> dict[str, Any]:
         """Load policy weights, baseline, and RNG state from checkpoint."""
         checkpoint = torch.load(str(checkpoint_path), map_location=self.device, weights_only=False)
+        validate_checkpoint_schema(
+            checkpoint,
+            expected_state_dim=self.state_dim,
+            expected_action_dim=self.action_dim,
+            expected_algo="reinforce",
+        )
         self.policy_net.load_state_dict(checkpoint["policy_net"])
         if "optimizer" in checkpoint:
             self.optimizer.load_state_dict(checkpoint["optimizer"])
@@ -183,10 +193,8 @@ class REINFORCEAgent:
             if "torch" in rng and rng["torch"] is not None:
                 torch.set_rng_state(rng["torch"])
             if "cuda" in rng and rng["cuda"] is not None and torch.cuda.is_available():
-                try:
+                with contextlib.suppress(Exception):
                     torch.cuda.set_rng_state_all(rng["cuda"])
-                except Exception:
-                    pass
             if "numpy" in rng and rng["numpy"] is not None:
                 np.random.set_state(rng["numpy"])
             if "python" in rng and rng["python"] is not None:
