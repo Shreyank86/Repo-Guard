@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,7 +19,12 @@ from repoguard.evaluation.outcome_alignment import (
 from repoguard.llm import LLMService
 from repoguard.schemas import GenerationResult, RLAction
 from repoguard.verification.models import Claim, ClaimType, ClaimVerdict, VerdictStatus
-from scripts import evaluate_rl, run_phase2_baselines, run_pilot_20
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts import evaluate_rl, run_phase2_baselines, run_pilot_20  # noqa: E402
 
 
 def _verdict(status: VerdictStatus, symbol: str = "pkg.app.BaseService") -> ClaimVerdict:
