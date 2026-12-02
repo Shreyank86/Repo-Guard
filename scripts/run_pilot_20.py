@@ -294,7 +294,7 @@ def _run_episode(
 
     while not done:
         mask = env.valid_action_mask()
-        q_values, action_idx = select_fn(obs, mask)
+        q_values, action_idx, sel_info = select_fn(obs, mask)
         action_enum = ACTION_LOOKUP[action_idx]
         hits_before = cache._hits
         misses_before = cache._misses
@@ -303,9 +303,10 @@ def _run_episode(
         next_obs, reward, done, _, step_info = env.step(action_idx)
         action_latency_ms = round((time.perf_counter() - t_act0) * 1000.0, 2)
 
+        step_update_info: dict[str, Any] = {}
         if on_step_fn is not None:
             next_mask = env.valid_action_mask()
-            on_step_fn(obs, action_idx, reward, next_obs, done, next_mask)
+            step_update_info = on_step_fn(obs, action_idx, reward, next_obs, done, next_mask) or {}
 
         step_num += 1
         total_reward += float(reward)
@@ -377,13 +378,23 @@ def _run_episode(
         step_record = {
             "pilot_run_id": pilot_run_id,
             "episode_id": episode_id,
+            "episode_number": int(case_idx) + 1,
             "case_id": case.case_id,
             "stage": stage,
             "step_number": step_num,
             "current_state": [float(x) for x in obs.tolist()],
             "action_mask": mask,
             "q_values": [round(float(q), 6) for q in q_values] if q_values is not None else None,
+            "epsilon": sel_info.get("epsilon"),
+            "is_exploratory": sel_info.get("is_exploratory"),
+            "is_greedy": sel_info.get("is_greedy"),
             "selected_action": action_enum.value,
+            "update_count": step_update_info.get("update_count"),
+            "target_sync_count": step_update_info.get("target_sync_count"),
+            "last_target_sync_update": step_update_info.get("last_target_sync_update"),
+            "target_update_interval": step_update_info.get("target_update_interval"),
+            "policy_target_param_diff": step_update_info.get("policy_target_param_diff"),
+            "loss": step_update_info.get("loss"),
             "action_input": {
                 "question": case.question,
                 "evidence_count": len(ev_pool),
@@ -577,6 +588,7 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
     eps = float(rl_section.get("epsilon_start", 1.0))
     eps_min = float(rl_section.get("epsilon_end", 0.05))
     eps_decay = float(rl_section.get("epsilon_decay", 0.995))
+    target_update_interval = int(rl_section.get("target_update_interval", 100))
 
     init_ckpt_path, init_origin = _prepare_initial_checkpoint(
         ckpt_dir=args.checkpoint_dir,
@@ -626,10 +638,14 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
 
             def _select(
                 obs_arr: np.ndarray, mask: list[bool], _pol: RepoGuardPolicy = policy
-            ) -> tuple[list[float], int]:
+            ) -> tuple[list[float], int, dict[str, Any]]:
                 qv = _pol.get_q_values(obs_arr, valid_mask=mask)
                 act = _pol.select_action(obs_arr, valid_mask=mask)
-                return qv, ACTION_LOOKUP.index(act)
+                return qv, ACTION_LOOKUP.index(act), {
+                    "epsilon": 0.0,
+                    "is_exploratory": False,
+                    "is_greedy": True,
+                }
 
             on_step = None
             eval_lambda: float | None = args.risk_lambda
@@ -641,14 +657,19 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
                 learning_rate=lr,
                 gamma=gamma,
                 buffer_capacity=replay_cap,
+                target_update_interval=target_update_interval,
                 device="cpu",
             )
+            eps_state = {"value": eps}
             if trained_ckpt_path.exists() and args.resume:
                 meta = agent.load(trained_ckpt_path, restore_rng=True)
-                eps = float(meta.get("epsilon", eps))
+                eps_state["value"] = float(meta.get("epsilon", eps_state["value"]))
                 ckpt_origin = "resumed_stage_b_pilot"
             else:
                 agent.load(init_ckpt_path, restore_rng=False)
+                agent.update_count = 0
+                agent.target_sync_count = 0
+                agent.last_target_sync_update = 0
                 ckpt_origin = f"stage_b_from_{init_origin}"
             ckpt_id = trained_ckpt_path.name
 
@@ -656,11 +677,12 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
                 obs_arr: np.ndarray,
                 mask: list[bool],
                 _ag: DQNAgent = agent,
-                _eps: float = eps,
-            ) -> tuple[list[float], int]:
-                qv = _ag.get_q_values(obs_arr, valid_mask=mask)
-                act = _ag.select_action(obs_arr, epsilon=_eps, valid_mask=mask)
-                return qv, act
+                _eps_ref: dict[str, float] = eps_state,
+            ) -> tuple[list[float], int, dict[str, Any]]:
+                act, sel_info = _ag.select_action_with_info(
+                    obs_arr, epsilon=_eps_ref["value"], valid_mask=mask
+                )
+                return sel_info["q_values"], act, sel_info
 
             def on_step(
                 obs_arr: np.ndarray,
@@ -670,9 +692,17 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
                 done_flag: bool,
                 next_mask: list[bool],
                 _ag: DQNAgent = agent,
-            ) -> None:
+            ) -> dict[str, Any]:
                 _ag.replay_buffer.push(obs_arr, act_idx, rew, next_obs_arr, done_flag, next_mask)
-                _ag.update(batch_size=batch_size)
+                loss_val = _ag.update(batch_size=batch_size)
+                return {
+                    "loss": loss_val,
+                    "update_count": _ag.update_count,
+                    "target_sync_count": _ag.target_sync_count,
+                    "last_target_sync_update": _ag.last_target_sync_update,
+                    "target_update_interval": _ag.target_update_interval,
+                    "policy_target_param_diff": round(_ag.policy_target_param_diff(), 6),
+                }
 
             eval_lambda = None  # Sample log-uniform risk_lambda in Stage B
 
@@ -689,10 +719,14 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
 
             def _select(
                 obs_arr: np.ndarray, mask: list[bool], _pol: RepoGuardPolicy = policy
-            ) -> tuple[list[float], int]:
+            ) -> tuple[list[float], int, dict[str, Any]]:
                 qv = _pol.get_q_values(obs_arr, valid_mask=mask)
                 act = _pol.select_action(obs_arr, valid_mask=mask)
-                return qv, ACTION_LOOKUP.index(act)
+                return qv, ACTION_LOOKUP.index(act), {
+                    "epsilon": 0.0,
+                    "is_exploratory": False,
+                    "is_greedy": True,
+                }
 
             on_step = None
             eval_lambda = args.risk_lambda
@@ -735,13 +769,17 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
                 executed_count += 1
 
                 if stage == "stage_b":
-                    eps = max(eps_min, eps * eps_decay)
+                    eps_state["value"] = max(eps_min, eps_state["value"] * eps_decay)
                     agent.save(
                         trained_ckpt_path,
                         metadata={
                             "algo": "dqn",
                             "episode": len(st_state["completed"]) + 1,
-                            "epsilon": eps,
+                            "epsilon": eps_state["value"],
+                            "update_count": agent.update_count,
+                            "target_sync_count": agent.target_sync_count,
+                            "last_target_sync_update": agent.last_target_sync_update,
+                            "target_update_interval": agent.target_update_interval,
                             "seed": args.seed,
                             "checkpoint_origin": ckpt_origin,
                             "state_schema_version": STATE_SCHEMA_VERSION,

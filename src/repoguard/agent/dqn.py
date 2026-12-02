@@ -150,24 +150,43 @@ class DQNAgent:
         learning_rate: float = 0.0005,
         gamma: float = 0.99,
         buffer_capacity: int = 20000,
+        target_update_interval: int = 100,
         device: str = "cpu",
     ) -> None:
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.gamma = gamma
+        self.target_update_interval = int(target_update_interval)
         self.device = torch.device(device)
 
         self.policy_net = QNetwork(state_dim, action_dim).to(self.device)
         self.target_net = QNetwork(state_dim, action_dim).to(self.device)
-        self.sync_target_network()
+        self.target_net.load_state_dict(self.policy_net.state_dict())
 
         self.optimizer = optim.Adam(self.policy_net.parameters(), lr=learning_rate)
         self.loss_fn = nn.SmoothL1Loss()  # Huber loss
         self.replay_buffer = ReplayBuffer(capacity=buffer_capacity)
 
+        self.update_count: int = 0
+        self.target_sync_count: int = 0
+        self.last_target_sync_update: int = 0
+
     def sync_target_network(self) -> None:
         """Copy weights from policy network to target network."""
         self.target_net.load_state_dict(self.policy_net.state_dict())
+        self.target_sync_count += 1
+        self.last_target_sync_update = self.update_count
+
+    def policy_target_param_diff(self) -> float:
+        """Return L2 norm of parameter difference between policy_net and target_net."""
+        total_sq = 0.0
+        with torch.no_grad():
+            for p_pol, p_tgt in zip(
+                self.policy_net.parameters(), self.target_net.parameters(), strict=True
+            ):
+                diff = p_pol.detach() - p_tgt.detach()
+                total_sq += float((diff * diff).sum().item())
+        return float(total_sq**0.5)
 
     def get_q_values(
         self,
@@ -184,13 +203,13 @@ class DQNAgent:
                         q_values[i] = -1e9
         return [float(x) for x in q_values.cpu().tolist()]
 
-    def select_action(
+    def select_action_with_info(
         self,
         state: np.ndarray | list[float],
         epsilon: float = 0.0,
         valid_mask: list[bool] | None = None,
-    ) -> int:
-        """Select action with epsilon-greedy exploration and action masking."""
+    ) -> tuple[int, dict[str, Any]]:
+        """Select action with epsilon-greedy exploration and return selection diagnostics."""
         if valid_mask is None:
             valid_mask = [True] * self.action_dim
 
@@ -198,20 +217,29 @@ class DQNAgent:
         if not valid_actions:
             valid_actions = list(range(self.action_dim))
 
-        # Exploration
+        q_values = self.get_q_values(state, valid_mask=valid_mask)
         if random.random() < epsilon:
-            return random.choice(valid_actions)
+            action = random.choice(valid_actions)
+            is_exploratory = True
+        else:
+            action = int(np.argmax(q_values))
+            is_exploratory = False
 
-        # Exploitation with masking
-        state_tensor = torch.tensor(np.array(state), dtype=torch.float32, device=self.device).unsqueeze(0)
-        with torch.no_grad():
-            q_values = self.policy_net(state_tensor).squeeze(0)
-            # Mask out invalid actions by setting Q(s, a) = -infinity
-            for i, valid in enumerate(valid_mask):
-                if not valid:
-                    q_values[i] = -1e9
-            action = int(torch.argmax(q_values).item())
+        return action, {
+            "epsilon": float(epsilon),
+            "is_exploratory": is_exploratory,
+            "is_greedy": not is_exploratory,
+            "q_values": q_values,
+        }
 
+    def select_action(
+        self,
+        state: np.ndarray | list[float],
+        epsilon: float = 0.0,
+        valid_mask: list[bool] | None = None,
+    ) -> int:
+        """Select action with epsilon-greedy exploration and action masking."""
+        action, _ = self.select_action_with_info(state, epsilon=epsilon, valid_mask=valid_mask)
         return action
 
     def update(self, batch_size: int = 32) -> float | None:
@@ -243,6 +271,10 @@ class DQNAgent:
         torch.nn.utils.clip_grad_norm_(self.policy_net.parameters(), max_norm=1.0)
         self.optimizer.step()
 
+        self.update_count += 1
+        if self.target_update_interval > 0 and self.update_count % self.target_update_interval == 0:
+            self.sync_target_network()
+
         return float(loss.item())
 
     def save(self, checkpoint_path: str | Path, metadata: dict[str, Any] | None = None) -> None:
@@ -266,6 +298,10 @@ class DQNAgent:
             "state_dim": self.state_dim,
             "action_dim": self.action_dim,
             "gamma": self.gamma,
+            "target_update_interval": self.target_update_interval,
+            "update_count": self.update_count,
+            "target_sync_count": self.target_sync_count,
+            "last_target_sync_update": self.last_target_sync_update,
             "replay_buffer": self.replay_buffer.get_state(),
             "rng_state": rng_state,
             "metadata": metadata or {},
@@ -297,6 +333,11 @@ class DQNAgent:
             self.optimizer.load_state_dict(checkpoint["optimizer"])
         if "replay_buffer" in checkpoint and checkpoint["replay_buffer"] is not None:
             self.replay_buffer.load_state(checkpoint["replay_buffer"])
+        self.update_count = int(checkpoint.get("update_count", 0))
+        self.target_sync_count = int(checkpoint.get("target_sync_count", 0))
+        self.last_target_sync_update = int(checkpoint.get("last_target_sync_update", 0))
+        if "target_update_interval" in checkpoint and checkpoint["target_update_interval"] is not None:
+            self.target_update_interval = int(checkpoint["target_update_interval"])
 
         if restore_rng and "rng_state" in checkpoint and checkpoint["rng_state"]:
             rng = checkpoint["rng_state"]
