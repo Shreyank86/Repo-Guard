@@ -14,7 +14,14 @@ rl:
 
 rewards:
   r_correct: 1.0
+  r_partial_scale: 0.5
+  r_unsupported_scale: 0.2
+  r_unsupported_lambda_cap: 2.5
+  r_refuted_scale: 1.0
   r_abstain: 0.0
+  r_abstain_answerable: -0.25
+  r_extraction_failure: -0.1
+  r_malformed: -0.1
   c_token: 0.2
   token_budget_ref: 2000
   c_step: 0.01

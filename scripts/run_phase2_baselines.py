@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from repoguard.agent.action_executor import GenerationOutcome, classify_generation_outcome
 from repoguard.evaluation.benchmark import load_benchmark, validate_indexes  # noqa: E402
 from repoguard.evaluation.benchmark_scoring import GenerationSettings, Prediction  # noqa: E402
 from repoguard.exceptions import RepoGuardError  # noqa: E402
@@ -109,14 +110,15 @@ def main() -> None:
                 evidence = retrievers[case.repository_id].search(case.question, k=5).evidence
             answer = llm.generate(_prompt(case.repository_id, case.question, evidence), **settings)
             text = answer.text.strip()
-            first_line = text.split("\n", 1)[0].strip().rstrip(".:").casefold()
             prediction = Prediction(
                 system=system,
                 case_id=case.case_id,
                 commit=case.commit,
                 generation=generation,
                 answer=text,
-                abstained=first_line == "abstain",
+                abstained=(
+                    classify_generation_outcome(text) == GenerationOutcome.EXPLICIT_LLM_ABSTAIN
+                ),
                 index_id=index.index_id if evidence is not None else None,
                 retrieved_units=ranked_units(evidence) if evidence is not None else None,
                 input_tokens=answer.prompt_tokens,

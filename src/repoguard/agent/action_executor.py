@@ -16,8 +16,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +65,30 @@ EVIDENCE_SYSTEM_PROMPT = (
     "- File `pkg/file.py` exists.\n"
     "- `pkg/file.py` imports `pkg.mod.X`."
 )
+
+
+class GenerationOutcome(str, Enum):
+    """Deterministic classification of raw LLM generation outputs."""
+
+    EXPLICIT_LLM_ABSTAIN = "explicit_llm_abstain"
+    SUBSTANTIVE_ANSWER = "substantive_answer"
+    EMPTY_OR_MALFORMED = "empty_or_malformed"
+
+
+_EXPLICIT_ABSTAIN_RE = re.compile(
+    r"^(?:\*{1,2}|`)?ABSTAIN(?:\*{1,2}|`)?(?:[:\s\-–—.!]|$)",
+    re.IGNORECASE,
+)
+
+
+def classify_generation_outcome(text: str | None) -> GenerationOutcome:
+    """Classify raw LLM text into EXPLICIT_LLM_ABSTAIN, SUBSTANTIVE_ANSWER, or EMPTY_OR_MALFORMED."""
+    if not isinstance(text, str) or not text.strip():
+        return GenerationOutcome.EMPTY_OR_MALFORMED
+    first_line = text.strip().splitlines()[0].strip()
+    if _EXPLICIT_ABSTAIN_RE.match(first_line):
+        return GenerationOutcome.EXPLICIT_LLM_ABSTAIN
+    return GenerationOutcome.SUBSTANTIVE_ANSWER
 
 
 @dataclass
@@ -362,10 +388,33 @@ class ActionExecutor:
                 tokens_used=0,
                 metadata={
                     "error": "empty_or_missing_draft",
+                    "generation_outcome": classify_generation_outcome(draft_text).value,
                     "claim_count": 0,
                     "verified_count": 0,
                     "refuted_count": 0,
                     "unverifiable_count": 0,
+                    "zero_claims": True,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                },
+            )
+
+        gen_outcome = classify_generation_outcome(draft_text)
+        if gen_outcome == GenerationOutcome.EXPLICIT_LLM_ABSTAIN:
+            v_res = VerificationResult(verdict="unsupported", claims=[], unsupported_names=[])
+            return ActionResult(
+                action=RLAction.VERIFY,
+                success=True,
+                output=v_res,
+                tokens_used=0,
+                metadata={
+                    "generation_outcome": gen_outcome.value,
+                    "claim_count": 0,
+                    "verified_count": 0,
+                    "refuted_count": 0,
+                    "unverifiable_count": 0,
+                    "zero_claims": True,
+                    "verdict": v_res.verdict,
+                    "cache_hit": False,
                     "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                 },
             )
@@ -418,6 +467,7 @@ class ActionExecutor:
             output=v_res,
             tokens_used=0,
             metadata={
+                "generation_outcome": gen_outcome.value,
                 "claim_count": len(v_res.claims),
                 "verified_count": verified_count,
                 "refuted_count": refuted_count,

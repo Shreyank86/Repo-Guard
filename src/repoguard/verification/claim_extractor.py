@@ -8,9 +8,14 @@ _IDENTIFIER = r"[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*"
 _PATH = r"(?:[\w.-]+/)*[\w-][\w.-]*\.[A-Za-z0-9]+"
 _PARAMETER = r"\*{0,2}[A-Za-z_]\w*"
 _ROLE = r"(?:module-level\s+|async\s+)?(?:function\s+or\s+class|class\s+or\s+function|function|method|class)"
-_START = r"(?:^|(?<=[.!])\s+)[ \t]*(?:[-*•]|\d+[.)])?[ \t]*(?:the[ \t]+)?"
-_END = r"(?=[.!](?:\s|$)|[ \t]*$)"
+_START = r"(?:^|(?<=[.!;])\s+)[ \t]*(?:[-*•]|\d+[.)])?[ \t]*(?:the[ \t]+)?"
+_END = r"(?=[.!;](?:\s|$)|[ \t]*$)"
 _FLAGS = re.IGNORECASE | re.MULTILINE
+_NEGATION_CUE = re.compile(
+    r"\b(?:not|no|never|neither|nor|cannot|can't|won't|wouldn't|shouldn't|couldn't|"
+    r"doesn't|don't|didn't|isn't|aren't|wasn't|weren't|without|lacks?|lacking|absent|missing)\b",
+    re.IGNORECASE,
+)
 
 
 def _token(field: str, value: str = _IDENTIFIER) -> str:
@@ -99,12 +104,30 @@ def _claim_from_match(kind: ClaimType, match: re.Match[str]) -> Claim:
     return Claim(type=kind, **fields)
 
 
+def _is_negated_context(prose: str, match: re.Match[str]) -> bool:
+    """Return True if the enclosing sentence/clause contains a negation cue."""
+    line_start = prose.rfind("\n", 0, match.start()) + 1
+    sent_start = max(
+        line_start,
+        prose.rfind(". ", line_start, match.start()) + 2,
+        prose.rfind("! ", line_start, match.start()) + 2,
+        prose.rfind("? ", line_start, match.start()) + 2,
+        prose.rfind("; ", line_start, match.start()) + 2,
+    )
+    span_text = prose[sent_start : match.end()]
+    return bool(_NEGATION_CUE.search(span_text))
+
+
 def extract_claims(text: str) -> list[Claim]:
-    """Read explicit positive claims from prose. Unrecognized statements yield no claim."""
+    """Read explicit positive claims from prose. Unrecognized or negated statements yield no claim."""
+    if not isinstance(text, str) or not text.strip():
+        return []
     prose = _answer_prose(text)
     positioned = []
     for definition in _DEFINITIONS:
         for match in definition.finditer(prose):
+            if _is_negated_context(prose, match):
+                continue
             role = match["role"].lower().split()
             if "or" in role:
                 kind = ClaimType.SYMBOL_EXISTS
@@ -114,10 +137,12 @@ def extract_claims(text: str) -> list[Claim]:
                 kind = ClaimType.FUNCTION_EXISTS
             positioned.append((match.start(), _claim_from_match(kind, match)))
     for kind, pattern in _PATTERNS:
-        positioned.extend(
-            (match.start(), _claim_from_match(kind, match)) for match in pattern.finditer(prose)
-        )
+        for match in pattern.finditer(prose):
+            if not _is_negated_context(prose, match):
+                positioned.append((match.start(), _claim_from_match(kind, match)))
     for match in _PARAMETER_LIST.finditer(prose):
+        if _is_negated_context(prose, match):
+            continue
         for item in _LIST_ITEM.finditer(match["items"]):
             claim = Claim(
                 type=ClaimType.PARAMETER_EXISTS,

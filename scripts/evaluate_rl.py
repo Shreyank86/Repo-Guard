@@ -42,9 +42,9 @@ from repoguard.evaluation.generation_metrics import (
     build_reproducibility_metadata,
     evaluate_generation,
 )
+from repoguard.evaluation.outcome_alignment import classify_evaluation_outcome
 from repoguard.repository.indexer import load_index
 from repoguard.schemas import IndexArtifacts, RLAction
-from repoguard.verification.models import VerdictStatus
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s]: %(message)s")
 logger = logging.getLogger("evaluate_rl")
@@ -183,6 +183,9 @@ def evaluate() -> None:
         correct_answers = 0
         hallucinations = 0
         correct_abstentions = 0
+        controller_abstained_count = 0
+        llm_abstained_count = 0
+        abstained_count = 0
         total_traps = sum(1 for c in cases if not c.answerable)
         tokens_list = []
         steps_list = []
@@ -219,52 +222,58 @@ def evaluate() -> None:
             tokens_list.append(ep_tokens)
             steps_list.append(ep_steps)
 
-            if final_action in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE):
-                answered += 1
-                v_res = env.last_verification
-                claims_list = v_res.claims if v_res is not None else []
-                matched_facts = int(final_step_info.get("matched_facts") or 0)
-                required_facts = int(
-                    final_step_info.get("required_facts") or len(case.expected_facts)
-                )
-                has_refuted = any(c.status == VerdictStatus.REFUTED for c in claims_list)
-                all_verified = bool(claims_list) and all(
-                    c.status == VerdictStatus.VERIFIED for c in claims_list
-                )
+            v_res = (
+                env.last_verification
+                if final_action in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE)
+                else None
+            )
+            matched_facts = final_step_info.get("matched_facts")
+            required_facts = final_step_info.get("required_facts", len(case.expected_facts))
+            raw_answer = (
+                env.last_draft_text
+                if final_action in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE)
+                else ""
+            )
+            outcome = classify_evaluation_outcome(
+                final_action=final_action,
+                answer_text=raw_answer,
+                answerable=case.answerable,
+                verdict=final_step_info.get("verdict"),
+                claims=v_res.claims if v_res is not None else None,
+                matched_facts=matched_facts,
+                required_facts=required_facts,
+                generation_outcome=final_step_info.get("generation_outcome"),
+                semantic_outcome=final_step_info.get("semantic_outcome"),
+                zero_expected_facts=final_step_info.get("zero_expected_facts"),
+                insufficient_annotation=final_step_info.get("insufficient_annotation"),
+            )
 
-                if not case.answerable or has_refuted:
-                    hallucinations += 1
-                elif (required_facts > 0 and matched_facts == required_facts and all_verified) or (
-                    required_facts == 0 and all_verified
-                ):
-                    correct_answers += 1
-
-                gen_inputs.append(
-                    GenerationCaseInput(
-                        case_id=case.case_id,
-                        repository_id=case.repository_id,
-                        question=case.question,
-                        answer=env.last_draft_text,
-                        abstained=False,
-                        answerable=case.answerable,
-                        expected_facts=list(case.expected_facts),
-                        verification=v_res,
-                        has_evidence=bool(env.evidence_pool),
-                        system=policy.algo,
-                    )
-                )
-            elif final_action == RLAction.ABSTAIN:
+            if outcome.controller_abstained:
+                controller_abstained_count += 1
+            if outcome.llm_abstained:
+                llm_abstained_count += 1
+            if outcome.abstained:
+                abstained_count += 1
                 if not case.answerable:
                     correct_abstentions += 1
+            elif final_action in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE):
+                answered += 1
+                if outcome.hallucination_outcome:
+                    hallucinations += 1
+                elif outcome.correctness_outcome == "full":
+                    correct_answers += 1
+
+            if final_action in (RLAction.ANSWER, RLAction.ANSWER_WITH_EVIDENCE, RLAction.ABSTAIN):
                 gen_inputs.append(
                     GenerationCaseInput(
                         case_id=case.case_id,
                         repository_id=case.repository_id,
                         question=case.question,
-                        answer="",
-                        abstained=True,
+                        answer="" if outcome.controller_abstained else raw_answer,
+                        abstained=outcome.abstained,
                         answerable=case.answerable,
                         expected_facts=list(case.expected_facts),
+                        verification=v_res if not outcome.abstained else None,
                         has_evidence=bool(env.evidence_pool),
                         system=policy.algo,
                     )
@@ -303,6 +312,8 @@ def evaluate() -> None:
             "Total Answers": gen_report["total_answers"],
             "Evaluated Answers": gen_report["evaluated_answers"],
             "Abstained Answers": gen_report["abstained_answers"],
+            "Controller Abstained": controller_abstained_count,
+            "LLM Abstained": llm_abstained_count,
             "Unanswerable Answers": gen_report["unanswerable_answers"],
             "Mean Reward": mean_reward,
             "Mean Latency (ms)": mean_latency,
@@ -324,6 +335,9 @@ def evaluate() -> None:
             "total_answers": gen_report["total_answers"],
             "evaluated_answers": gen_report["evaluated_answers"],
             "abstained_answers": gen_report["abstained_answers"],
+            "controller_abstained": controller_abstained_count,
+            "llm_abstained": llm_abstained_count,
+            "abstained_total": abstained_count,
             "unanswerable_answers": gen_report["unanswerable_answers"],
             "mean_reward": mean_reward,
             "mean_latency_ms": mean_latency,

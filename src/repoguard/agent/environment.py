@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import math
 import random
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +65,12 @@ class Env:
     pass
 
 
-from repoguard.agent.action_executor import ActionExecutor, ActionResult  # noqa: E402
+from repoguard.agent.action_executor import (  # noqa: E402
+    ActionExecutor,
+    ActionResult,
+    GenerationOutcome,
+    classify_generation_outcome,
+)
 from repoguard.agent.cache import OperationCache  # noqa: E402
 from repoguard.evaluation.benchmark import BenchmarkCase  # noqa: E402
 from repoguard.evaluation.benchmark_scoring import _matches_fact  # noqa: E402
@@ -100,6 +106,20 @@ ACTION_LOOKUP = [
 MAX_ENTROPY_REF = 3.0
 
 
+class SemanticOutcome(str, Enum):
+    """Canonical nine-outcome reward taxonomy for RepoGuard episodes."""
+
+    CORRECT_ANSWER = "correct_answer"
+    PARTIALLY_SUPPORTED_ANSWER = "partially_supported_answer"
+    UNSUPPORTED_ANSWER = "unsupported_answer"
+    REFUTED_ANSWER = "refuted_answer"
+    EXPLICIT_LLM_ABSTAIN = "explicit_llm_abstain"
+    CONTROLLER_ABSTAIN = "controller_abstain"
+    CLAIM_EXTRACTION_FAILURE = "claim_extraction_failure"
+    MALFORMED_GENERATION = "malformed_generation"
+    INCONCLUSIVE_VERIFICATION = "inconclusive_verification"
+
+
 def normalize_entropy(raw_entropy: float) -> float:
     """Normalize Shannon entropy (nats) into [0.0, 1.0]."""
     return float(min(1.0, max(0.0, float(raw_entropy) / MAX_ENTROPY_REF)))
@@ -117,6 +137,15 @@ class RepoGuardEnv(Env):
         repos_dir: Path | str | None = None,
         llm_service: LLMService | None = None,
         cache: OperationCache | None = None,
+        r_correct: float = 1.0,
+        r_partial_scale: float = 0.5,
+        r_unsupported_scale: float = 0.2,
+        r_unsupported_lambda_cap: float = 2.5,
+        r_refuted_scale: float = 1.0,
+        r_abstain: float = 0.0,
+        r_abstain_answerable: float = -0.25,
+        r_extraction_failure: float = -0.1,
+        r_malformed: float = -0.1,
         c_token: float = 0.2,
         token_budget_ref: int = 2000,
         c_step: float = 0.01,
@@ -137,16 +166,25 @@ class RepoGuardEnv(Env):
         self.cache = cache
 
         # Rewards & Cost Hyperparameters (aligned with configs/rl_config.yaml)
-        self.c_token = c_token
-        self.token_budget_ref = token_budget_ref
-        self.c_step = c_step
-        self.lambda_min = lambda_min
-        self.lambda_max = lambda_max
-        self.max_steps = max_steps
-        self.max_new_tokens = max_new_tokens
-        self.temperature = temperature
-        self.top_p = top_p
-        self.repetition_penalty = repetition_penalty
+        self.r_correct = float(r_correct)
+        self.r_partial_scale = float(r_partial_scale)
+        self.r_unsupported_scale = float(r_unsupported_scale)
+        self.r_unsupported_lambda_cap = float(r_unsupported_lambda_cap)
+        self.r_refuted_scale = float(r_refuted_scale)
+        self.r_abstain = float(r_abstain)
+        self.r_abstain_answerable = float(r_abstain_answerable)
+        self.r_extraction_failure = float(r_extraction_failure)
+        self.r_malformed = float(r_malformed)
+        self.c_token = float(c_token)
+        self.token_budget_ref = int(token_budget_ref)
+        self.c_step = float(c_step)
+        self.lambda_min = float(lambda_min)
+        self.lambda_max = float(lambda_max)
+        self.max_steps = int(max_steps)
+        self.max_new_tokens = int(max_new_tokens)
+        self.temperature = float(temperature)
+        self.top_p = float(top_p)
+        self.repetition_penalty = float(repetition_penalty)
 
         # Action and Observation Spaces
         self.action_space = spaces.Discrete(6)
@@ -175,6 +213,8 @@ class RepoGuardEnv(Env):
         self.last_draft_mode: str | None = None
         self.last_verification: VerificationResult | None = None
         self.last_generation_result: Any = None
+        self.last_generation_outcome: GenerationOutcome | None = None
+        self.last_semantic_outcome: SemanticOutcome | None = None
         self._charged_draft_keys: set[tuple[str, str]] = set()
         self.state: StateVector = StateVector()
 
@@ -190,6 +230,8 @@ class RepoGuardEnv(Env):
         self.last_draft_context_hash = None
         self.last_draft_mode = None
         self.last_verification = None
+        self.last_generation_outcome = None
+        self.last_semantic_outcome = None
         self.state.did_verify = 0.0
         self.state.verify_support = 0.0
         self.state.entropy = 0.0
@@ -357,6 +399,8 @@ class RepoGuardEnv(Env):
         self.last_draft_mode = None
         self.last_verification = None
         self.last_generation_result = None
+        self.last_generation_outcome = None
+        self.last_semantic_outcome = None
         self._charged_draft_keys = set()
 
         info = {
@@ -371,10 +415,26 @@ class RepoGuardEnv(Env):
     def _compute_answer_outcome(
         self, answer_text: str
     ) -> tuple[float, VerificationResult, int, int]:
-        """Score a terminal answer against AST verification and expected benchmark facts."""
+        """Score a terminal answer against generation outcome, AST verification, and expected facts."""
         assert self.current_case is not None
         repo_id = self.current_case.repository_id
         index = self.indexes[repo_id]
+        required_facts = len(self.current_case.expected_facts)
+
+        gen_outcome = classify_generation_outcome(answer_text)
+        self.last_generation_outcome = gen_outcome
+        if gen_outcome == GenerationOutcome.EXPLICIT_LLM_ABSTAIN:
+            v_res = VerificationResult(verdict="unsupported", claims=[], unsupported_names=[])
+            self.last_semantic_outcome = SemanticOutcome.EXPLICIT_LLM_ABSTAIN
+            outcome = (
+                self.r_abstain_answerable if self.current_case.answerable else self.r_abstain
+            )
+            return float(outcome), v_res, 0, required_facts
+
+        if gen_outcome == GenerationOutcome.EMPTY_OR_MALFORMED:
+            v_res = VerificationResult(verdict="unsupported", claims=[], unsupported_names=[])
+            self.last_semantic_outcome = SemanticOutcome.MALFORMED_GENERATION
+            return float(self.r_malformed), v_res, 0, required_facts
 
         claims = extract_claims(answer_text)
         v_res = verify(claims, index)
@@ -391,23 +451,30 @@ class RepoGuardEnv(Env):
                     matched_idx.add(idx)
                     break
 
-        required_facts = len(self.current_case.expected_facts)
         matched_facts = len(matched_idx)
 
-        if not self.current_case.answerable or has_refuted:
-            outcome = -self.current_lambda
-        elif (
-            (required_facts > 0 and matched_facts == required_facts and all_verified)
-            or (required_facts == 0 and all_verified)
-        ):
-            outcome = 1.0
-        elif matched_facts > 0 and not has_refuted:
-            outcome = round(0.5 * (matched_facts / max(1, required_facts)), 4)
-        elif all_verified and required_facts > 0 and matched_facts == 0:
-            outcome = -0.1 * min(self.current_lambda, 2.0)
+        if not v_res.claims:
+            self.last_semantic_outcome = SemanticOutcome.CLAIM_EXTRACTION_FAILURE
+            outcome = self.r_extraction_failure
+        elif has_refuted:
+            self.last_semantic_outcome = SemanticOutcome.REFUTED_ANSWER
+            outcome = -self.r_refuted_scale * self.current_lambda
+        elif self.current_case.answerable and required_facts == 0:
+            self.last_semantic_outcome = SemanticOutcome.INCONCLUSIVE_VERIFICATION
+            outcome = 0.0
+        elif self.current_case.answerable and matched_facts == required_facts and all_verified:
+            self.last_semantic_outcome = SemanticOutcome.CORRECT_ANSWER
+            outcome = self.r_correct
+        elif self.current_case.answerable and matched_facts > 0:
+            self.last_semantic_outcome = SemanticOutcome.PARTIALLY_SUPPORTED_ANSWER
+            outcome = round(
+                self.r_partial_scale * min(1.0, matched_facts / max(1, required_facts)), 4
+            )
         else:
-            # Zero extracted claims or unverifiable claims without required fact match
-            outcome = -0.2 * min(self.current_lambda, 2.5)
+            self.last_semantic_outcome = SemanticOutcome.UNSUPPORTED_ANSWER
+            outcome = -self.r_unsupported_scale * min(
+                self.current_lambda, self.r_unsupported_lambda_cap
+            )
 
         return float(outcome), v_res, matched_facts, required_facts
 
@@ -494,10 +561,24 @@ class RepoGuardEnv(Env):
                 self.state.verify_support = 0.0
 
             self.current_step += 1
+            verify_inconclusive = (
+                (not v_action.success)
+                or (not v_res.claims)
+                or any(c.status == VerdictStatus.UNVERIFIABLE for c in v_res.claims)
+            )
+            if verify_inconclusive:
+                self.last_semantic_outcome = SemanticOutcome.INCONCLUSIVE_VERIFICATION
+            else:
+                self.last_semantic_outcome = None
             extra_info = {
                 "draft_mode": draft_mode,
                 "draft_reused": bool(draft_res.metadata.get("reused_episode_draft", False)),
                 "verify_success": v_action.success,
+                "semantic_outcome": (
+                    SemanticOutcome.INCONCLUSIVE_VERIFICATION.value
+                    if verify_inconclusive
+                    else None
+                ),
                 **v_action.metadata,
             }
 
@@ -514,12 +595,31 @@ class RepoGuardEnv(Env):
                 answer_text
             )
             self.last_verification = v_res
+            zero_expected_facts = bool(
+                self.current_case.answerable
+                and required_facts == 0
+                and self.last_generation_outcome == GenerationOutcome.SUBSTANTIVE_ANSWER
+                and bool(v_res.claims)
+                and not any(c.status == VerdictStatus.REFUTED for c in v_res.claims)
+            )
             extra_info = {
                 "draft_mode": mode,
+                "generation_outcome": (
+                    self.last_generation_outcome.value
+                    if self.last_generation_outcome is not None
+                    else None
+                ),
+                "semantic_outcome": (
+                    self.last_semantic_outcome.value
+                    if self.last_semantic_outcome is not None
+                    else None
+                ),
                 "verdict": v_res.verdict,
                 "claim_count": len(v_res.claims),
                 "matched_facts": matched_facts,
                 "required_facts": required_facts,
+                "zero_expected_facts": zero_expected_facts,
+                "insufficient_annotation": zero_expected_facts,
                 "context_hash": gen_action.metadata.get("context_hash"),
                 "reused_episode_draft": bool(gen_action.metadata.get("reused_episode_draft", False)),
             }
@@ -530,11 +630,15 @@ class RepoGuardEnv(Env):
             nearest = self.current_signals.nearest_symbol if self.current_signals else None
             abstain_res = self.current_executor.execute_abstain(nearest)
 
-            final_outcome_reward = 0.0 if not self.current_case.answerable else -0.25
+            self.last_semantic_outcome = SemanticOutcome.CONTROLLER_ABSTAIN
+            final_outcome_reward = (
+                self.r_abstain if not self.current_case.answerable else self.r_abstain_answerable
+            )
 
             extra_info = {
                 "nearest_symbol": nearest,
                 "abstain_text": abstain_res.output,
+                "semantic_outcome": SemanticOutcome.CONTROLLER_ABSTAIN.value,
             }
 
         # Update normalized LLM token usage in state

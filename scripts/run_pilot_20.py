@@ -29,7 +29,11 @@ if str(ROOT / "src") not in sys.path:
 import numpy as np
 import torch
 
-from repoguard.agent.action_executor import PROMPT_VERSION
+from repoguard.agent.action_executor import (
+    PROMPT_VERSION,
+    GenerationOutcome,
+    classify_generation_outcome,
+)
 from repoguard.agent.cache import OperationCache
 from repoguard.agent.config_loader import (
     build_env_kwargs,
@@ -45,6 +49,10 @@ from repoguard.evaluation.generation_metrics import (
     GenerationCaseInput,
     build_reproducibility_metadata,
     evaluate_generation,
+)
+from repoguard.evaluation.outcome_alignment import (
+    classify_evaluation_outcome,
+    normalize_historical_question_record,
 )
 from repoguard.repository.indexer import load_index
 from repoguard.schemas import IndexArtifacts, RLAction
@@ -143,10 +151,7 @@ def _collect_gpu_info() -> dict[str, Any]:
 
 
 def _detect_textual_abstain(text: str | None) -> bool:
-    if not text:
-        return False
-    first_line = text.strip().splitlines()[0].strip().upper()
-    return first_line == "ABSTAIN" or first_line.startswith("ABSTAIN ")
+    return classify_generation_outcome(text) == GenerationOutcome.EXPLICIT_LLM_ABSTAIN
 
 
 def _set_seed(seed: int) -> None:
@@ -374,6 +379,15 @@ def _run_episode(
                         matched_expected_facts.append(f.raw_text or f.type.value)
 
         cache_hit = (cache._hits > hits_before) and (cache._misses == misses_before)
+        step_gen_outcome = step_info.get("generation_outcome")
+        if step_gen_outcome is None and action_enum == RLAction.VERIFY and raw_qwen_response is not None:
+            step_gen_outcome = classify_generation_outcome(raw_qwen_response).value
+        step_sem_outcome = step_info.get("semantic_outcome")
+        step_ctrl_abs = action_enum == RLAction.ABSTAIN
+        step_llm_abs = (
+            not step_ctrl_abs
+            and step_gen_outcome == GenerationOutcome.EXPLICIT_LLM_ABSTAIN.value
+        )
 
         step_record = {
             "pilot_run_id": pilot_run_id,
@@ -389,6 +403,13 @@ def _run_episode(
             "is_exploratory": sel_info.get("is_exploratory"),
             "is_greedy": sel_info.get("is_greedy"),
             "selected_action": action_enum.value,
+            "generation_outcome": step_gen_outcome,
+            "semantic_outcome": step_sem_outcome,
+            "controller_abstained": step_ctrl_abs,
+            "llm_abstained": step_llm_abs,
+            "abstained": bool(step_ctrl_abs or step_llm_abs),
+            "zero_expected_facts": step_info.get("zero_expected_facts"),
+            "insufficient_annotation": step_info.get("insufficient_annotation"),
             "update_count": step_update_info.get("update_count"),
             "target_sync_count": step_update_info.get("target_sync_count"),
             "last_target_sync_update": step_update_info.get("last_target_sync_update"),
@@ -441,24 +462,25 @@ def _run_episode(
     matched_facts = final_step_info.get("matched_facts")
     required_facts = final_step_info.get("required_facts", len(case.expected_facts))
     verdict = final_step_info.get("verdict")
-    if final_action_name == RLAction.ABSTAIN.value:
-        correctness_outcome = "abstained"
-        hallucination_outcome = False
-    elif final_action_name in (RLAction.ANSWER.value, RLAction.ANSWER_WITH_EVIDENCE.value):
-        hallucination_outcome = (not case.answerable) or (verdict == "refuted")
-        if not case.answerable:
-            correctness_outcome = "unanswerable_answered"
-        elif required_facts and matched_facts == required_facts and verdict == "verified":
-            correctness_outcome = "full"
-        elif matched_facts and matched_facts > 0 and verdict != "refuted":
-            correctness_outcome = "partial"
-        elif verdict == "unsupported":
-            correctness_outcome = "unevaluable"
-        else:
-            correctness_outcome = "incorrect"
-    else:
-        correctness_outcome = "incomplete"
-        hallucination_outcome = False
+    v_claims = (
+        env.last_verification.claims
+        if env.last_verification is not None
+        and final_action_name in (RLAction.ANSWER.value, RLAction.ANSWER_WITH_EVIDENCE.value)
+        else None
+    )
+    outcome_summary = classify_evaluation_outcome(
+        final_action=final_action_name,
+        answer_text=final_answer,
+        answerable=case.answerable,
+        verdict=verdict,
+        claims=v_claims,
+        matched_facts=matched_facts,
+        required_facts=required_facts,
+        generation_outcome=final_step_info.get("generation_outcome"),
+        semantic_outcome=final_step_info.get("semantic_outcome"),
+        zero_expected_facts=final_step_info.get("zero_expected_facts"),
+        insufficient_annotation=final_step_info.get("insufficient_annotation"),
+    )
 
     q_record = {
         "pilot_run_id": pilot_run_id,
@@ -483,10 +505,17 @@ def _run_episode(
         "final_state": [float(x) for x in obs.tolist()],
         "final_answer": final_answer,
         "final_action": final_action_name,
+        "generation_outcome": outcome_summary.generation_outcome,
+        "semantic_outcome": outcome_summary.semantic_outcome,
+        "controller_abstained": outcome_summary.controller_abstained,
+        "llm_abstained": outcome_summary.llm_abstained,
+        "abstained": outcome_summary.abstained,
+        "zero_expected_facts": outcome_summary.zero_expected_facts,
+        "insufficient_annotation": outcome_summary.insufficient_annotation,
         "terminal_reason": terminal_reason,
-        "textual_abstain_detected": _detect_textual_abstain(final_answer),
-        "correctness_outcome": correctness_outcome,
-        "hallucination_outcome": hallucination_outcome,
+        "textual_abstain_detected": outcome_summary.llm_abstained,
+        "correctness_outcome": outcome_summary.correctness_outcome,
+        "hallucination_outcome": outcome_summary.hallucination_outcome,
         "total_reward": round(total_reward, 6),
         "total_steps": step_num,
         "total_tokens": int(env.tokens_spent),
@@ -612,7 +641,7 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
             if line.strip():
                 rec = json.loads(line)
                 if rec.get("pilot_run_id") == pilot_run_id:
-                    all_question_records.append(rec)
+                    all_question_records.append(normalize_historical_question_record(rec))
 
     executed_count = 0
     for stage in stages:
@@ -806,7 +835,11 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
     if all_question_records:
         fieldnames = [
             "pilot_run_id", "stage", "case_id", "repository_id", "answerability",
-            "final_action", "verdict", "matched_facts", "required_facts",
+            "final_action", "generation_outcome", "semantic_outcome",
+            "controller_abstained", "llm_abstained", "abstained",
+            "correctness_outcome", "hallucination_outcome",
+            "zero_expected_facts", "insufficient_annotation",
+            "verdict", "matched_facts", "required_facts",
             "total_reward", "total_steps", "total_tokens", "inference_latency",
             "episode_latency", "textual_abstain_detected", "terminal_reason",
         ]
@@ -820,14 +853,18 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
     summary: dict[str, Any] = {"pilot_run_id": pilot_run_id, "status": "completed", "stages": {}}
     case_map = {c.case_id: c for c in cases}
     for st in stages:
-        st_recs = [r for r in all_question_records if r.get("stage") == st]
+        st_recs = [
+            normalize_historical_question_record(r)
+            for r in all_question_records
+            if r.get("stage") == st
+        ]
         gen_inputs = [
             GenerationCaseInput(
                 case_id=r["case_id"],
                 repository_id=r["repository_id"],
                 question=r["question"],
-                answer=r["final_answer"] or "",
-                abstained=(r["final_action"] == RLAction.ABSTAIN.value),
+                answer="" if r.get("controller_abstained") else (r["final_answer"] or ""),
+                abstained=bool(r.get("abstained", False)),
                 answerable=bool(r["answerability"]),
                 expected_facts=list(case_map[r["case_id"]].expected_facts),
             )
@@ -846,9 +883,28 @@ def run_pilot(argv: list[str] | None = None) -> dict[str, Any]:
                 evaluated_cases=len(gen_inputs),
                 root=ROOT,
             )
-            summary["stages"][st] = evaluate_generation(
-                gen_inputs, indexes=indexes, metadata=repro
-            )
+            stage_eval = evaluate_generation(gen_inputs, indexes=indexes, metadata=repro)
+            stage_eval["outcome_breakdown"] = {
+                "controller_abstained": sum(1 for r in st_recs if r.get("controller_abstained")),
+                "llm_abstained": sum(1 for r in st_recs if r.get("llm_abstained")),
+                "abstained": sum(1 for r in st_recs if r.get("abstained")),
+                "hallucinations": sum(1 for r in st_recs if r.get("hallucination_outcome")),
+                "zero_expected_facts": sum(1 for r in st_recs if r.get("zero_expected_facts")),
+                "insufficient_annotation": sum(1 for r in st_recs if r.get("insufficient_annotation")),
+                "generation_outcomes": {
+                    k: sum(1 for r in st_recs if r.get("generation_outcome") == k)
+                    for k in sorted({str(r.get("generation_outcome")) for r in st_recs})
+                },
+                "semantic_outcomes": {
+                    k: sum(1 for r in st_recs if r.get("semantic_outcome") == k)
+                    for k in sorted({str(r.get("semantic_outcome")) for r in st_recs})
+                },
+                "correctness_outcomes": {
+                    k: sum(1 for r in st_recs if r.get("correctness_outcome") == k)
+                    for k in sorted({str(r.get("correctness_outcome")) for r in st_recs})
+                },
+            }
+            summary["stages"][st] = stage_eval
 
     summary_path = out_dir / "pilot_evaluation_summary.json"
     _atomic_write_text(summary_path, json.dumps(summary, indent=2))

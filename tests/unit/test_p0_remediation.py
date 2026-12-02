@@ -521,7 +521,7 @@ def test_reward_alignment_verified_facts_partial_side_claims_and_traps(
     assert info_side["final_outcome_reward"] < 0.0
     assert info_side["matched_facts"] == 0
 
-    # 3) Zero verifiable claims -> -0.2 * min(lambda, 2.5)
+    # 3) Substantive prose with zero verifiable claims -> CLAIM_EXTRACTION_FAILURE (-0.1)
     env_zero = RepoGuardEnv(
         benchmark_cases=cases,
         indexes=indexes,
@@ -531,7 +531,7 @@ def test_reward_alignment_verified_facts_partial_side_claims_and_traps(
     env_zero.reset(case_index=0, risk_lambda=2.0)
     _, _, done, _, info_zero = env_zero.step(RLAction.ANSWER)
     assert done is True
-    assert info_zero["final_outcome_reward"] == pytest.approx(-0.4)
+    assert info_zero["final_outcome_reward"] == pytest.approx(-0.1)
 
     # 4) Refuted fake symbol claim -> -lambda
     env_refuted = RepoGuardEnv(
