@@ -11,6 +11,7 @@ Architecture:
 from __future__ import annotations
 
 import collections
+import contextlib
 import random
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,59 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
+
+STATE_SCHEMA_VERSION = "v2_18dim"
+
+
+def validate_checkpoint_schema(
+    checkpoint: Any,
+    expected_state_dim: int = 18,
+    expected_action_dim: int = 6,
+    expected_algo: str | None = None,
+) -> None:
+    """Validate checkpoint schema version, dimensions, and required fields."""
+    if not isinstance(checkpoint, dict):
+        raise ValueError(f"Invalid checkpoint payload type: expected dict, got {type(checkpoint).__name__}.")
+
+    if "state_schema_version" not in checkpoint or checkpoint["state_schema_version"] is None:
+        raise ValueError(
+            "Incompatible legacy checkpoint: missing 'state_schema_version' "
+            f"(expected {STATE_SCHEMA_VERSION!r}). Refusing to load."
+        )
+    schema_ver = checkpoint["state_schema_version"]
+    if schema_ver != STATE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Incompatible checkpoint state_schema_version {schema_ver!r}; "
+            f"expected {STATE_SCHEMA_VERSION!r}."
+        )
+
+    required = ("policy_net", "state_dim", "action_dim")
+    missing = [k for k in required if k not in checkpoint]
+    if missing:
+        raise ValueError(f"Checkpoint missing required fields: {missing}.")
+
+    ckpt_state_dim = int(checkpoint["state_dim"])
+    if ckpt_state_dim != expected_state_dim:
+        raise ValueError(
+            f"Incompatible checkpoint state_dim={ckpt_state_dim}; expected {expected_state_dim}."
+        )
+
+    ckpt_action_dim = int(checkpoint["action_dim"])
+    if ckpt_action_dim != expected_action_dim:
+        raise ValueError(
+            f"Incompatible checkpoint action_dim={ckpt_action_dim}; expected {expected_action_dim}."
+        )
+
+    if expected_algo is not None:
+        ckpt_algo = checkpoint.get("algo") or (checkpoint.get("metadata") or {}).get("algo")
+        if ckpt_algo is None or not str(ckpt_algo).strip():
+            raise ValueError(
+                f"Checkpoint missing required algorithm identity 'algo' (expected {expected_algo!r})."
+            )
+        if str(ckpt_algo).lower() != expected_algo.lower():
+            raise ValueError(
+                f"Incompatible checkpoint algo={ckpt_algo!r}; expected {expected_algo!r}."
+            )
 
 
 class QNetwork(nn.Module):
@@ -63,7 +117,7 @@ class ReplayBuffer:
         self, batch_size: int, device: torch.device | str = "cpu"
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         batch = random.sample(self.buffer, batch_size)
-        states, actions, rewards, next_states, dones, masks = zip(*batch)
+        states, actions, rewards, next_states, dones, masks = zip(*batch, strict=False)
 
         return (
             torch.tensor(np.array(states), dtype=torch.float32, device=device),
@@ -114,6 +168,21 @@ class DQNAgent:
     def sync_target_network(self) -> None:
         """Copy weights from policy network to target network."""
         self.target_net.load_state_dict(self.policy_net.state_dict())
+
+    def get_q_values(
+        self,
+        state: np.ndarray | list[float],
+        valid_mask: list[bool] | None = None,
+    ) -> list[float]:
+        """Return raw Q-values for all actions (optionally masking invalid actions to -1e9)."""
+        state_tensor = torch.tensor(np.array(state), dtype=torch.float32, device=self.device).unsqueeze(0)
+        with torch.no_grad():
+            q_values = self.policy_net(state_tensor).squeeze(0).clone()
+            if valid_mask is not None:
+                for i, valid in enumerate(valid_mask):
+                    if not valid:
+                        q_values[i] = -1e9
+        return [float(x) for x in q_values.cpu().tolist()]
 
     def select_action(
         self,
@@ -190,6 +259,7 @@ class DQNAgent:
 
         checkpoint_data = {
             "algo": "dqn",
+            "state_schema_version": STATE_SCHEMA_VERSION,
             "policy_net": self.policy_net.state_dict(),
             "target_net": self.target_net.state_dict(),
             "optimizer": self.optimizer.state_dict(),
@@ -209,10 +279,17 @@ class DQNAgent:
         # Post-save verification: confirm file exists and decodes properly
         verified = torch.load(str(path), map_location="cpu", weights_only=False)
         assert "policy_net" in verified, f"Corrupted checkpoint saved at {path}"
+        assert verified.get("state_schema_version") == STATE_SCHEMA_VERSION
 
     def load(self, checkpoint_path: str | Path, restore_rng: bool = True) -> dict[str, Any]:
         """Load policy weights, replay buffer, and RNG state from checkpoint."""
         checkpoint = torch.load(str(checkpoint_path), map_location=self.device, weights_only=False)
+        validate_checkpoint_schema(
+            checkpoint,
+            expected_state_dim=self.state_dim,
+            expected_action_dim=self.action_dim,
+            expected_algo="dqn",
+        )
         self.policy_net.load_state_dict(checkpoint["policy_net"])
         if "target_net" in checkpoint:
             self.target_net.load_state_dict(checkpoint["target_net"])
@@ -226,10 +303,8 @@ class DQNAgent:
             if "torch" in rng and rng["torch"] is not None:
                 torch.set_rng_state(rng["torch"])
             if "cuda" in rng and rng["cuda"] is not None and torch.cuda.is_available():
-                try:
+                with contextlib.suppress(Exception):
                     torch.cuda.set_rng_state_all(rng["cuda"])
-                except Exception:
-                    pass
             if "numpy" in rng and rng["numpy"] is not None:
                 np.random.set_state(rng["numpy"])
             if "python" in rng and rng["python"] is not None:

@@ -1,0 +1,65 @@
+pilot:
+  name: "repoguard_20_question_live_pilot"
+  manifest_path: "data/pilot/pilot_20_questions.jsonl"
+  num_questions: 20
+  answerable_count: 10
+  unanswerable_count: 10
+  stages:
+    - "stage_a"
+    - "stage_b"
+    - "stage_c"
+  stage_b_episodes: 20
+  eval_risk_lambda: 1.0
+  seed: 42
+
+model:
+  name: "Qwen/Qwen2.5-Coder-3B-Instruct"
+  revision: "main"
+  device: "cuda"
+  torch_dtype: "float16"
+  quantization_bits: 4
+  strict_gpu_nf4: true
+  max_input_tokens: 2048
+
+generation:
+  max_new_tokens: 128
+  temperature: 0.1
+  top_p: 0.95
+  repetition_penalty: 1.05
+  trust_remote_code: true
+  prompt_version: "v2_structural"
+
+retrieval:
+  embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+  vector_store: "faiss"
+  top_k: 5
+  similarity_threshold: 0.35
+
+rl:
+  algorithm: "DQN"
+  state_schema_version: "v2_18dim"
+  state_dim: 18
+  action_dim: 6
+  max_steps_per_episode: 4
+  gamma: 0.99
+  learning_rate: 0.0005
+  batch_size: 32
+  replay_buffer_capacity: 20000
+  target_update_interval: 100
+  epsilon_start: 1.0
+  epsilon_end: 0.05
+  epsilon_decay: 0.995
+
+rewards:
+  r_correct: 1.0
+  r_abstain: 0.0
+  c_token: 0.2
+  token_budget_ref: 2000
+  c_step: 0.01
+  lambda_min: 0.25
+  lambda_max: 5.0
+  lambda_default: 1.0
+
+evaluation:
+  generation_metrics_version: "1.0.0"
+  answer_relevance_rubric_version: "1.0"
