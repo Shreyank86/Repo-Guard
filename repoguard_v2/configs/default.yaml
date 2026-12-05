@@ -1,0 +1,84 @@
+# RepoGuard 2.0 default configuration. Experiment configs override these keys.
+seed: 42
+
+paths:
+  repos_dir: data/repos
+  indexes_dir: data/indexes
+  benchmark_dir: data/benchmark
+  generations_dir: data/generations
+  runs_dir: outputs/runs
+
+ingestion:
+  max_file_bytes: 1000000
+  exclude_dirs: [".git", ".hg", ".svn", "__pycache__", ".tox", ".nox", ".venv", "venv",
+                 "env", "build", "dist", "node_modules", ".eggs", "site-packages", ".mypy_cache",
+                 ".pytest_cache", ".ruff_cache"]
+  exclude_globs: ["*.min.js", "*.lock", "*.pyc", "*.so", "*.dll", "*.png", "*.jpg", "*.gif",
+                  "*.ico", "*.pdf", "*.zip", "*.gz", "*.whl"]
+  # Languages are detected for every file; only Python gets AST parsing.
+  text_extensions: [".md", ".rst", ".txt", ".toml", ".cfg", ".ini", ".yaml", ".yml"]
+
+chunking:
+  max_chunk_lines: 60        # longer definitions are split into overlapping windows
+  window_overlap: 10
+  fallback_window_lines: 40  # non-Python text files
+
+retrieval:
+  top_k: 5
+  fusion: rrf                # rrf | weighted
+  rrf_k: 60
+  methods: [bm25, dense, symbol, structural]
+  dense:
+    backend: lsa             # lsa (numpy, offline) | sentence_transformers (optional)
+    dim: 128
+  exclude_tests_by_default: true
+
+llm:
+  backend: mock              # mock | qwen | cached
+  cached_model_id: null      # which model's saved generations to replay (backend: cached)
+  model_name: Qwen/Qwen2.5-Coder-3B-Instruct
+  revision: main
+  quantization: nf4          # nf4 | none
+  max_new_tokens: 256
+  temperature: 0.0           # greedy decoding: required for exact replay of cached outcomes
+  mock:
+    format_error_rate: 0.10  # share of mock outputs emitted as free prose instead of JSON
+    near_miss_confusion: 0.5 # chance the mock answers about a similar-but-different symbol
+
+rl:
+  max_steps: 4
+  gamma: 0.99
+  lambda_grid: [0.25, 0.5, 1.0, 2.0, 4.0]
+  lambda_min: 0.25
+  lambda_max: 4.0
+
+reward:
+  r_correct: 1.0
+  r_abstain_correct: 0.5     # abstaining on an unanswerable question
+  r_abstain_false: -0.5      # abstaining on an answerable question (opportunity cost)
+  hallucination_scale: 1.0   # hallucination penalty = -lambda * scale
+  cost_search: 0.02
+  cost_inspect: 0.02
+  cost_verify: 0.03
+  cost_per_1k_tokens: 0.05
+  invalid_action: -0.1
+
+dqn:
+  episodes: 6000
+  hidden: [64, 64]
+  lr: 0.001
+  batch_size: 64
+  buffer_size: 20000
+  warmup: 500
+  target_sync_every: 250     # optimizer updates
+  eps_start: 1.0
+  eps_end: 0.05
+  eps_decay_steps: 8000      # environment steps
+  double_dqn: true
+
+reinforce:
+  episodes: 6000
+  hidden: [64, 64]
+  lr: 0.002
+  entropy_coef: 0.01
+  baseline_momentum: 0.95

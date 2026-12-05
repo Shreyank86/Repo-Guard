@@ -1,0 +1,15 @@
+# Repository snapshots and the repository-level data split.
+# The split is defined ONLY here. A repository belongs to exactly one split, so test
+# results measure generalisation to repositories the controller has never seen.
+# The first five commits are the v1 pins; the others were pinned when first fetched for v2.
+repositories:
+  - {name: schedule,        url: https://github.com/dbader/schedule,          commit: 82a43db1b938d8fdf60103bd41f329e06c8d3651, licence: MIT,          split: train}
+  - {name: python-dotenv,   url: https://github.com/theskumar/python-dotenv,  commit: 4fbc6ff07215367ece731006855e732d1405992c, licence: BSD-3-Clause, split: train}
+  - {name: cachetools,      url: https://github.com/tkem/cachetools,          commit: c5de5137153b301933922e47bc70b598970e0627, licence: MIT,          split: train}
+  - {name: toolz,           url: https://github.com/pytoolz/toolz,            commit: 451af60dec590a6010e2babdbf391ea8f815122f, licence: BSD-3-Clause, split: train}
+  - {name: humanize,        url: https://github.com/python-humanize/humanize, commit: 4e508a33e86455ab37f5f1cdbbaf63b0fbc8a745, licence: MIT,          split: train}
+  - {name: python-slugify,  url: https://github.com/un33k/python-slugify,     commit: 061663bad46b2b2f765a7f46c9a3fb8e3bddf288, licence: MIT,          split: train}
+  - {name: itsdangerous,    url: https://github.com/pallets/itsdangerous,     commit: 672971d66a2ef9f85151e53283113f33d642dabd, licence: BSD-3-Clause, split: validation}
+  - {name: tomli,           url: https://github.com/hukkin/tomli,             commit: 43a86ade8b795c6ef9b4ec53372a607cd1ed426f, licence: MIT,          split: validation}
+  - {name: python-tabulate, url: https://github.com/astanin/python-tabulate,  commit: 268615a5c27dc40e5c22454c07b44d5c50410da0, licence: MIT,  split: test}
+  - {name: requests,        url: https://github.com/psf/requests,             commit: 3c7baaa05ab4aa49cc819ce3a819d260de19c157, licence: Apache-2.0, split: test}
