@@ -1,0 +1,291 @@
+{
+  "summary": {
+    "answerable_total": 10,
+    "answerable_answered_correctly": 9,
+    "answerable_answered_wrongly": 1,
+    "answerable_declined": 0,
+    "unanswerable_total": 10,
+    "unanswerable_declined": 10,
+    "unanswerable_answered": 0
+  },
+  "rows": [
+    {
+      "kind": "answerable",
+      "question": "What size is each plot?",
+      "answered": true,
+      "correct": true,
+      "answer": "4 feet by 10 feet",
+      "claims": [
+        {
+          "quote": "Membership\nThe garden has 42 raised-bed plots. Each plot measures 4 feet by 10 feet.",
+          "file": "handbook.txt",
+          "statement": "The garden has 42 raised-bed plots. Each plot measures 4 feet by 10 feet.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in handbook.txt"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"4 feet by 10 feet\",\n \"claims\": [{\"statement\": \"The garden has 42 raised-bed plots. Each plot measures 4 feet by 10 feet.\",\n              \"quote\": \"Membership\\nThe garden has 42 raised-bed plots. Each plot measures 4 feet by 10 feet.\",\n              \"file\": \"handbook.txt\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "By what date must the plot fee be paid?",
+      "answered": true,
+      "correct": true,
+      "answer": "March 1",
+      "claims": [
+        {
+          "quote": "The annual plot fee is $35, payable by March 1.",
+          "file": "handbook.txt",
+          "statement": "The annual plot fee is $35, payable by March 1.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in handbook.txt"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"March 1\",\n \"claims\": [{\"statement\": \"The annual plot fee is $35, payable by March 1.\",\n             \"quote\": \"The annual plot fee is $35, payable by March 1.\",\n             \"file\": \"handbook.txt\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "What happens to a plot that is not planted by May 15?",
+      "answered": true,
+      "correct": true,
+      "answer": "Members who do not plant their plot by May 15 will lose it to the waiting list.",
+      "claims": [
+        {
+          "quote": "Members who do not plant their plot by May 15 will lose it to the waiting list.",
+          "file": "handbook.txt",
+          "statement": "Members who do not plant their plot by May 15 will lose it to the waiting list.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in handbook.txt"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Members who do not plant their plot by May 15 will lose it to the waiting list.\",\n \"claims\": [{\"statement\": \"Members who do not plant their plot by May 15 will lose it to the waiting list.\",\n              \"quote\": \"Members who do not plant their plot by May 15 will lose it to the waiting list.\",\n              \"file\": \"handbook.txt\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "Are dogs allowed inside the garden fence?",
+      "answered": true,
+      "correct": false,
+      "answer": "No",
+      "claims": [
+        {
+          "quote": "Dogs are not allowed inside the garden fence.",
+          "file": "handbook.txt",
+          "statement": "Dogs are not allowed inside the garden fence",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in handbook.txt"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"No\", \"claims\": [{\"statement\": \"Dogs are not allowed inside the garden fence\", \"quote\": \"Dogs are not allowed inside the garden fence.\", \"file\": \"handbook.txt\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "How large was the grant from the City Green Spaces Fund?",
+      "answered": true,
+      "correct": true,
+      "answer": "$5,000",
+      "claims": [
+        {
+          "quote": "The garden received a grant of $5,000 from the City Green Spaces Fund.",
+          "file": "annual_report.pdf",
+          "statement": "The garden received a grant of $5,000 from the City Green Spaces Fund.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in annual_report.pdf"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"$5,000\",\n \"claims\": [{\"statement\": \"The garden received a grant of $5,000 from the City Green Spaces Fund.\",\n             \"quote\": \"The garden received a grant of $5,000 from the City Green Spaces Fund.\",\n             \"file\": \"annual_report.pdf\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "How many kilograms of vegetables were donated to the food bank?",
+      "answered": true,
+      "correct": true,
+      "answer": "310",
+      "claims": [
+        {
+          "quote": "We donated 310 kilograms of vegetables to the Eastside Food Bank.",
+          "file": "annual_report.pdf",
+          "statement": "the amount of vegetables donated to the Eastside Food Bank",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in annual_report.pdf"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"310\",\n \"claims\": [{\"statement\": \"the amount of vegetables donated to the Eastside Food Bank\", \"quote\": \"We donated 310 kilograms of vegetables to the Eastside Food Bank.\", \"file\": \"annual_report.pdf\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "Who will build the new rainwater tank stand?",
+      "answered": true,
+      "correct": true,
+      "answer": "Dev Ramaswamy",
+      "claims": [
+        {
+          "quote": "Dev Ramaswamy will build a new rainwater tank stand before winter.",
+          "file": "meeting_notes.md",
+          "statement": "The person who will build the new rainwater tank stand is mentioned in the meeting notes.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in meeting_notes.md"
+        },
+        {
+          "quote": "Dev Ramaswamy will build a new rainwater tank stand before winter.",
+          "file": "meeting_notes.md",
+          "statement": "The quote directly supports the claim that Dev Ramaswamy will build the new rainwater tank stand.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in meeting_notes.md"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Dev Ramaswamy\",\n \"claims\": [{\"statement\": \"The person who will build the new rainwater tank stand is mentioned in the meeting notes.\",\n             \"quote\": \"Dev Ramaswamy will build a new rainwater tank stand before winter.\",\n             \"file\": \"meeting_notes.md\"},\n            {\"statement\": \"The quote directly supports the claim that Dev Ramaswamy will build the new rainwater tank stand.\",\n             \"quote\": \"Dev Ramaswamy will build a new rainwater tank stand before winter.\",\n             \"file\": \"meeting_notes.md\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "When do Saturday work parties finish?",
+      "answered": true,
+      "correct": true,
+      "answer": "noon",
+      "claims": [
+        {
+          "quote": "Saturday work parties start at 9:00 am and finish at noon.",
+          "file": "volunteer_schedule.docx",
+          "statement": "Saturday work parties finish at noon",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in volunteer_schedule.docx"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"noon\",\n \"claims\": [{\"statement\": \"Saturday work parties finish at noon\",\n             \"quote\": \"Saturday work parties start at 9:00 am and finish at noon.\",\n             \"file\": \"volunteer_schedule.docx\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "How long is the safety briefing new volunteers must attend?",
+      "answered": true,
+      "correct": true,
+      "answer": "30 minutes",
+      "claims": [
+        {
+          "quote": "New volunteers must attend a 30-minute safety briefing before using power tools.",
+          "file": "volunteer_schedule.docx",
+          "statement": "new volunteers must attend a 30-minute safety briefing before using power tools",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in volunteer_schedule.docx"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"30 minutes\",\n \"claims\": [{\"statement\": \"new volunteers must attend a 30-minute safety briefing before using power tools\",\n             \"quote\": \"New volunteers must attend a 30-minute safety briefing before using power tools.\",\n             \"file\": \"volunteer_schedule.docx\"}]}"
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the base number of watering minutes per bed?",
+      "answered": true,
+      "correct": true,
+      "answer": "20",
+      "claims": [
+        {
+          "quote": "BASE_MINUTES = 20",
+          "file": "watering.py",
+          "statement": "The constant value for the base number of watering minutes per bed",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in watering.py"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"20\",\n \"claims\": [{\"statement\": \"The constant value for the base number of watering minutes per bed\",\n              \"quote\": \"BASE_MINUTES = 20\",\n              \"file\": \"watering.py\"}]}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What time does the garden open on weekdays?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "How many people are on the plot waiting list?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Which brand of compost tumbler did the committee buy?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is the penalty for using chemical pesticides?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\", \"answer\": \"\", \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who repaired the north gate latch?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "When is the next steering committee meeting?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "How many volunteers came to the last work party?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "How much rain does the garden get per year?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\", \"answer\": \"\", \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is Mara Okafor's phone number?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who won the largest pumpkin contest at the harvest festival?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+    }
+  ]
+}
