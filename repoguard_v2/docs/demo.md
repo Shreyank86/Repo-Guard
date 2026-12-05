@@ -62,3 +62,28 @@ Answer   : src/requests/api.py
 * The learned policy **skipped VERIFY** and answered straight from the retrieved evidence, even at the cautious setting λ = 4.
 * `ask` still prints the verifier's verdict on the answer's claim. That verdict is shown **for transparency only**: it was not part of the policy's decision.
 * This matches the aggregate results, where DQN hallucinates more than the rule-based controller on Qwen (`docs/results.md`, Part A).
+
+## Before/after demo
+
+`demo_before_after.py` puts the two side by side on six questions about `python-tabulate`, a
+test-split repository the controller never trained on:
+
+* **LLM alone**: what Qwen2.5-Coder-3B actually answered with no access to the repository
+  (saved in `data/generations/`), with its graded outcome.
+* **RepoGuard**: the real pipeline (retrieval, claim verification, controller) run now, replaying
+  Qwen's saved answers through the `cached` backend, so no GPU is needed.
+* **Truth**: the gold facts from the benchmark, or a note that the question's premise is false.
+
+Run it from `repoguard_v2/`:
+
+```bash
+python -m repoguard_v2.cli fetch     # once, on a fresh clone: data/repos/ and data/indexes/ are not in git
+python -m repoguard_v2.cli index
+python demo_before_after.py          # all six questions
+python demo_before_after.py 1 4      # only questions 1 and 4
+```
+
+On 2026-12-05 all six questions replayed. Alone, Qwen was graded HALLUCINATION on all six;
+RepoGuard answered Q1–Q3 correctly with evidence and declined Q4–Q6, whose premises are false. If a question prints "could not
+replay this question on this machine", its repository or index is missing: run `fetch` and
+`index` first.
