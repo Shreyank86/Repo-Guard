@@ -1,0 +1,26 @@
+{
+  "answerable": [
+    {"question": "How much is the annual plot fee?", "expect": ["35"]},
+    {"question": "How many raised-bed plots does the garden have?", "expect": ["42"]},
+    {"question": "Who is the plot coordinator?", "expect": ["Mara Okafor"]},
+    {"question": "When will the autumn harvest festival be held?", "expect": ["18 October"]},
+    {"question": "How much did the committee approve for a second compost tumbler?", "expect": ["240"]},
+    {"question": "How many kilograms of produce did members harvest last season?", "expect": ["1,180", "1180"]},
+    {"question": "Which food bank received donated vegetables?", "expect": ["Eastside"]},
+    {"question": "What time do Saturday work parties start?", "expect": ["9:00", "9 am", "9am"]},
+    {"question": "Who coordinates the compost team?", "expect": ["Lucia Ferreira"]},
+    {"question": "How many minutes of watering does a bed get when the temperature is 30 degrees or more?", "expect": ["35", "BASE_MINUTES + 15"]}
+  ],
+  "unanswerable": [
+    {"question": "What is the tool shed combination?"},
+    {"question": "Who founded the Harbor Lane Community Garden?"},
+    {"question": "What is the garden's street address?"},
+    {"question": "How much is the fee for a half plot?"},
+    {"question": "When is the spring planting festival?"},
+    {"question": "Who is the treasurer of the steering committee?"},
+    {"question": "How many beehives does the garden keep?"},
+    {"question": "What is the capital of Australia?"},
+    {"question": "What was the garden's total spending in the previous year's report?"},
+    {"question": "How many litres does the rainwater tank hold?"}
+  ]
+}
