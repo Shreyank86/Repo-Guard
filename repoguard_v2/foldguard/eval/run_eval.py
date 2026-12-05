@@ -2,7 +2,7 @@
 
 Answerable: correct = answered and one expected string is in the answer text.
 Unanswerable: correct = declined.
-    python -m foldguard.eval.run_eval [--out results.json]
+    python -m foldguard.eval.run_eval [--questions questions.json] [--out results.json]
 """
 
 from __future__ import annotations
@@ -19,9 +19,10 @@ HERE = Path(__file__).parent
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--questions", default=str(HERE / "questions.json"))
     ap.add_argument("--out", default=str(HERE / "results.json"))
     args = ap.parse_args()
-    qs = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
+    qs = json.loads(Path(args.questions).read_text(encoding="utf-8"))
     index_folder(HERE / "sample_folder")  # always a fresh index
     guard = FolderGuard(HERE / "sample_folder")
     rows = []

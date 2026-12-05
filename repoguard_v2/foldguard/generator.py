@@ -35,7 +35,7 @@ def generate(question: str, evidence: list[Evidence], timeout: float = 300) -> d
     """Return the parsed JSON object; on a malformed reply, an insufficient_evidence object."""
     body = json.dumps({
         "model": MODEL, "stream": False, "format": "json",
-        "options": {"temperature": 0, "num_ctx": 8192},
+        "options": {"temperature": 0, "seed": 42, "num_ctx": 8192},
         "messages": [{"role": "system", "content": SYSTEM},
                      {"role": "user", "content": f"Passages:\n\n{_passages(evidence)}\n\nQuestion: {question}"}],
     }).encode()

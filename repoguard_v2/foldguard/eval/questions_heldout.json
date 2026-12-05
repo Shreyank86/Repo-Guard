@@ -1,0 +1,26 @@
+{
+  "answerable": [
+    {"question": "What size is each plot?", "expect": ["4 feet by 10 feet", "4 x 10", "4x10"]},
+    {"question": "By what date must the plot fee be paid?", "expect": ["March 1"]},
+    {"question": "What happens to a plot that is not planted by May 15?", "expect": ["waiting list"]},
+    {"question": "Are dogs allowed inside the garden fence?", "expect": ["not allowed"]},
+    {"question": "How large was the grant from the City Green Spaces Fund?", "expect": ["5,000", "5000"]},
+    {"question": "How many kilograms of vegetables were donated to the food bank?", "expect": ["310"]},
+    {"question": "Who will build the new rainwater tank stand?", "expect": ["Dev Ramaswamy"]},
+    {"question": "When do Saturday work parties finish?", "expect": ["noon", "12"]},
+    {"question": "How long is the safety briefing new volunteers must attend?", "expect": ["30"]},
+    {"question": "What is the base number of watering minutes per bed?", "expect": ["20"]}
+  ],
+  "unanswerable": [
+    {"question": "What time does the garden open on weekdays?"},
+    {"question": "How many people are on the plot waiting list?"},
+    {"question": "Which brand of compost tumbler did the committee buy?"},
+    {"question": "What is the penalty for using chemical pesticides?"},
+    {"question": "Who repaired the north gate latch?"},
+    {"question": "When is the next steering committee meeting?"},
+    {"question": "How many volunteers came to the last work party?"},
+    {"question": "How much rain does the garden get per year?"},
+    {"question": "What is Mara Okafor's phone number?"},
+    {"question": "Who won the largest pumpkin contest at the harvest festival?"}
+  ]
+}
