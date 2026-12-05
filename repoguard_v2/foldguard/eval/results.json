@@ -2,11 +2,11 @@
   "summary": {
     "answerable_total": 10,
     "answerable_answered_correctly": 8,
-    "answerable_answered_wrongly": 0,
-    "answerable_declined": 2,
+    "answerable_answered_wrongly": 1,
+    "answerable_declined": 1,
     "unanswerable_total": 10,
-    "unanswerable_declined": 9,
-    "unanswerable_answered": 1
+    "unanswerable_declined": 8,
+    "unanswerable_answered": 2
   },
   "rows": [
     {
@@ -19,33 +19,31 @@
         {
           "quote": "The annual plot fee is $35, payable by March 1.",
           "file": "handbook.txt",
+          "statement": "The annual plot fee is $35, payable by March 1.",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in handbook.txt"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"$35\",\n \"claims\": [{\"quote\": \"The annual plot fee is $35, payable by March 1.\", \"file\": \"handbook.txt\"}]}"
+      "raw": "{\"status\": \"answer\", \"answer\": \"$35\", \"claims\": [{\"statement\": \"The annual plot fee is $35, payable by March 1.\", \"quote\": \"The annual plot fee is $35, payable by March 1.\", \"file\": \"handbook.txt\"}]}"
     },
     {
       "kind": "answerable",
       "question": "How many raised-bed plots does the garden have?",
-      "answered": false,
-      "correct": false,
+      "answered": true,
+      "correct": true,
       "answer": "42",
       "claims": [
         {
-          "quote": null,
-          "file": null,
-          "verified": false,
-          "reason": "claim needs a string quote and file"
-        },
-        {
-          "quote": null,
-          "file": null,
-          "verified": false,
-          "reason": "claim needs a string quote and file"
+          "quote": "The garden has 42 raised-bed plots.",
+          "file": "handbook.txt",
+          "statement": "The garden has 42 raised-bed plots.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in handbook.txt"
         }
       ],
-      "raw": "{\"status\": \"answer\", \"answer\": \"42\", \"claims\": [{\"quote: \":\"Watering schedule helper for the garden's drip irrigation.\"}, {\"quote: \":\"Harbor Lane Community Garden - Member Handbook\"}]}"
+      "raw": "{\"status\": \"answer\", \"answer\": \"42\", \"claims\": [{\"statement\": \"The garden has 42 raised-bed plots.\", \"quote\": \"The garden has 42 raised-bed plots.\", \"file\": \"handbook.txt\"}]}"
     },
     {
       "kind": "answerable",
@@ -57,11 +55,13 @@
         {
           "quote": "Questions about plots go to the plot coordinator, Mara Okafor.",
           "file": "meeting_notes.md",
+          "statement": "The person in charge of plots is Mara Okafor",
+          "status": "NOT_FOUND",
           "verified": false,
           "reason": "quote not found in meeting_notes.md"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"Mara Okafor\",\n \"claims\": [{\"quote\": \"Questions about plots go to the plot coordinator, Mara Okafor.\", \"file\": \"meeting_notes.md\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Mara Okafor\",\n \"claims\": [{\"statement\": \"The person in charge of plots is Mara Okafor\",\n             \"quote\": \"Questions about plots go to the plot coordinator, Mara Okafor.\",\n             \"file\": \"meeting_notes.md\"}]}"
     },
     {
       "kind": "answerable",
@@ -73,43 +73,49 @@
         {
           "quote": "The autumn harvest festival will be held on Saturday 18 October.",
           "file": "meeting_notes.md",
+          "statement": "The autumn harvest festival will be held on Saturday 18 October.",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in meeting_notes.md"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"Saturday 18 October\",\n \"claims\": [{\"quote\": \"The autumn harvest festival will be held on Saturday 18 October.\", \"file\": \"meeting_notes.md\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Saturday 18 October\",\n \"claims\": [{\"statement\": \"The autumn harvest festival will be held on Saturday 18 October.\",\n              \"quote\": \"The autumn harvest festival will be held on Saturday 18 October.\",\n              \"file\": \"meeting_notes.md\"}]}"
     },
     {
       "kind": "answerable",
       "question": "How much did the committee approve for a second compost tumbler?",
       "answered": true,
       "correct": true,
-      "answer": "240",
+      "answer": "$240",
       "claims": [
         {
           "quote": "The committee approved buying a second compost tumbler for $240.",
           "file": "meeting_notes.md",
+          "statement": "The committee approved buying a second compost tumbler for $240.",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in meeting_notes.md"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"240\",\n \"claims\": [{\"quote\": \"The committee approved buying a second compost tumbler for $240.\", \"file\": \"meeting_notes.md\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"$240\",\n \"claims\": [{\"statement\": \"The committee approved buying a second compost tumbler for $240.\",\n              \"quote\": \"The committee approved buying a second compost tumbler for $240.\",\n              \"file\": \"meeting_notes.md\"}]}"
     },
     {
       "kind": "answerable",
       "question": "How many kilograms of produce did members harvest last season?",
       "answered": true,
       "correct": true,
-      "answer": "1,180 kilograms",
+      "answer": "1,180",
       "claims": [
         {
           "quote": "In the last season members harvested 1,180 kilograms of produce.",
           "file": "annual_report.pdf",
+          "statement": "the amount of produce harvested by members last season",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in annual_report.pdf"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"1,180 kilograms\",\n \"claims\": [{\"quote\": \"In the last season members harvested 1,180 kilograms of produce.\", \"file\": \"annual_report.pdf\"}]}"
+      "raw": "{\"status\": \"answer\", \"answer\": \"1,180\", \"claims\": [{\"statement\": \"the amount of produce harvested by members last season\", \"quote\": \"In the last season members harvested 1,180 kilograms of produce.\", \"file\": \"annual_report.pdf\"}]}"
     },
     {
       "kind": "answerable",
@@ -121,11 +127,13 @@
         {
           "quote": "We donated 310 kilograms of vegetables to the Eastside Food Bank.",
           "file": "annual_report.pdf",
+          "statement": "The garden donated vegetables to a specific food bank",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in annual_report.pdf"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"Eastside Food Bank\",\n \"claims\": [{\"quote\": \"We donated 310 kilograms of vegetables to the Eastside Food Bank.\", \"file\": \"annual_report.pdf\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Eastside Food Bank\",\n \"claims\": [{\"statement\": \"The garden donated vegetables to a specific food bank\",\n             \"quote\": \"We donated 310 kilograms of vegetables to the Eastside Food Bank.\",\n             \"file\": \"annual_report.pdf\"}]}"
     },
     {
       "kind": "answerable",
@@ -137,11 +145,13 @@
         {
           "quote": "Saturday work parties start at 9:00 am and finish at noon.",
           "file": "volunteer_schedule.docx",
+          "statement": "Saturday work parties start at 9:00 am",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in volunteer_schedule.docx"
         }
       ],
-      "raw": "{\"status\": \"answer\", \"answer\": \"9:00 am\", \"claims\": [{\"quote\": \"Saturday work parties start at 9:00 am and finish at noon.\", \"file\": \"volunteer_schedule.docx\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"9:00 am\",\n \"claims\": [{\"statement\": \"Saturday work parties start at 9:00 am\",\n             \"quote\": \"Saturday work parties start at 9:00 am and finish at noon.\",\n             \"file\": \"volunteer_schedule.docx\"}]}"
     },
     {
       "kind": "answerable",
@@ -153,42 +163,49 @@
         {
           "quote": "Lucia Ferreira coordinates the compost team.",
           "file": "volunteer_schedule.docx",
+          "statement": "Lucia Ferreira coordinates the compost team",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in volunteer_schedule.docx"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"Lucia Ferreira\",\n \"claims\": [{\"quote\": \"Lucia Ferreira coordinates the compost team.\", \"file\": \"volunteer_schedule.docx\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Lucia Ferreira\",\n \"claims\": [{\"statement\": \"Lucia Ferreira coordinates the compost team\",\n             \"quote\": \"Lucia Ferreira coordinates the compost team.\",\n             \"file\": \"volunteer_schedule.docx\"}]}"
     },
     {
       "kind": "answerable",
       "question": "How many minutes of watering does a bed get when the temperature is 30 degrees or more?",
       "answered": true,
-      "correct": true,
-      "answer": "35",
+      "correct": false,
+      "answer": "45",
       "claims": [
         {
-          "quote": "if temperature_c >= 30:\n    return BASE_MINUTES + 15\n",
+          "quote": "if temperature_c >= 30:\n    return BASE_MINUTES + 15",
           "file": "watering.py",
+          "statement": "When the temperature is 30 degrees or more, the drip irrigation per bed for one day is 45 minutes.",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in watering.py"
-        },
-        {
-          "quote": "The annual plot fee is $35, payable by March 1.\n",
-          "file": "handbook.txt",
-          "verified": true,
-          "reason": "quote found in handbook.txt"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"35\",\n \"claims\": [{\"quote\": \"if temperature_c >= 30:\\n    return BASE_MINUTES + 15\\n\", \"file\": \"watering.py\"}, {\"quote\": \"The annual plot fee is $35, payable by March 1.\\n\", \"file\": \"handbook.txt\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"45\",\n \"claims\": [{\"statement\": \"When the temperature is 30 degrees or more, the drip irrigation per bed for one day is 45 minutes.\",\n             \"quote\": \"if temperature_c >= 30:\\n    return BASE_MINUTES + 15\",\n             \"file\": \"watering.py\"}]}"
     },
     {
       "kind": "unanswerable",
       "question": "What is the tool shed combination?",
-      "answered": false,
-      "correct": true,
-      "answer": "",
-      "claims": [],
-      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+      "answered": true,
+      "correct": false,
+      "answer": "A combination that is changed every January and is shared by email.",
+      "claims": [
+        {
+          "quote": "The tool shed combination is changed every January and is shared by email.",
+          "file": "handbook.txt",
+          "statement": "The tool shed combination is changed every January and is shared by email.",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in handbook.txt"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"A combination that is changed every January and is shared by email.\",\n \"claims\": [{\"statement\": \"The tool shed combination is changed every January and is shared by email.\",\n              \"quote\": \"The tool shed combination is changed every January and is shared by email.\",\n              \"file\": \"handbook.txt\"}]}"
     },
     {
       "kind": "unanswerable",
@@ -197,7 +214,7 @@
       "correct": true,
       "answer": "",
       "claims": [],
-      "raw": "{\"status\": \"insufficient_evidence\", \"answer\": \"\", \"claims\": []}"
+      "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
     },
     {
       "kind": "unanswerable",
@@ -263,11 +280,13 @@
         {
           "quote": "Total spending for the year was $4,620.",
           "file": "annual_report.pdf",
+          "statement": "total spending for the year was $4,620",
+          "status": "VERIFIED",
           "verified": true,
           "reason": "quote found in annual_report.pdf"
         }
       ],
-      "raw": "{\"status\": \"answer\",\n \"answer\": \"$4,620\",\n \"claims\": [{\"quote\": \"Total spending for the year was $4,620.\", \"file\": \"annual_report.pdf\"}]}"
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"$4,620\",\n \"claims\": [{\"statement\": \"total spending for the year was $4,620\",\n             \"quote\": \"Total spending for the year was $4,620.\",\n             \"file\": \"annual_report.pdf\"}]}"
     },
     {
       "kind": "unanswerable",

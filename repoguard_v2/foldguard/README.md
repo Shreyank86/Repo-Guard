@@ -5,8 +5,9 @@ Built on RepoGuard v2: BM25 + LSA retrieval fused with RRF, RepoGuard's chunker,
 AST index and claim verifier for `.py` files. RepoGuard itself is unchanged.
 
 Pipeline: retrieve top-5 chunks → Qwen2.5-3B (Ollama) returns JSON
-`{status, answer, claims: [{quote, file}]}` → every quote must appear verbatim
-(whitespace-normalised, case-sensitive) in the file it names; `.py` claims that also carry a
+`{status, answer, claims: [{statement, quote, file}]}` → every quote must appear verbatim
+(whitespace-normalised, case-sensitive) in the file it names and share a content word
+(number, name, noun) with the question and with the claim's statement, else it is UNSUPPORTED; `.py` claims that also carry a
 RepoGuard structural claim (`type`, `symbol`, ...) must pass the AST verifier → the answer is
 shown, with its quotes and file names, only if **every** claim is VERIFIED. Otherwise the reply is
 `I couldn't find this in your files.`
@@ -16,7 +17,7 @@ shown, with its quotes and file names, only if **every** claim is VERIFIED. Othe
 Run everything from `repoguard_v2/` with its venv (RepoGuard is installed in it):
 
 ```bash
-pip install pypdf python-docx mcp          # FolderGuard's extra dependencies
+pip install -e ".[foldguard]"             # pypdf, python-docx, mcp
 ollama pull qwen2.5:3b                     # Ollama must be running on http://localhost:11434
 ```
 
@@ -64,23 +65,29 @@ python -m foldguard.eval.run_eval         # 10 answerable + 10 unanswerable ques
 the expected value; an unanswerable one counts as correct when it is declined. Results go to
 `eval/results.json`.
 
-Measured result (qwen2.5:3b, Ollama 0.40.21, CPU, temperature 0; `eval/results.json`):
+Measured results (qwen2.5:3b, Ollama 0.40.21, CPU, temperature 0). The latest run is in
+`eval/results.json`.
 
-| | count |
-|---|---|
-| Answerable: answered correctly | 8 / 10 |
-| Answerable: answered wrongly | 0 / 10 |
-| Answerable: declined | 2 / 10 |
-| Unanswerable: declined | 9 / 10 |
-| Unanswerable: answered | 1 / 10 |
+| | v1: quote check only | v2: quote + relevance check |
+|---|---|---|
+| Answerable: answered correctly | 8 / 10 | 8 / 10 |
+| Answerable: answered wrongly | 0 / 10 | 1 / 10 |
+| Answerable: declined | 2 / 10 | 1 / 10 |
+| Unanswerable: declined | 9 / 10 | 8 / 10 |
+| Unanswerable: answered | 1 / 10 | 2 / 10 |
 
-The 2 answerable declines: the model gave claims with no quote, or named the wrong file for a real
-quote. The 1 unanswerable answer ("previous year's report" spending) is arguably a badly worded
-question: the folder's single annual report does state the total.
+v2 also asks the model for a `statement` per claim, so the two runs got different model outputs.
+Re-checking v1's saved outputs with the v2 verifier changes one result: the watering answer, which
+cited an unrelated plot-fee quote, is declined (answerable: 7 correct / 0 wrong / 3 declined).
+
+v2 errors: a wrong sum (45 instead of 20 + 15) backed by the right, relevant code line; a quote
+attributed to the wrong file (declined); "What is the tool shed combination?" answered with the
+handbook's sentence about how the combination is shared; and the badly worded "previous year's
+report" question, which the folder's only annual report does answer.
 
 ## Limits
 
-- A quote only has to exist in the file; FolderGuard does not check that the quote supports the
-  answer, so a real quote attached to a wrong answer still passes.
+- The relevance check is word overlap (numbers and content words, crudely stemmed), not
+  entailment: a relevant quote with a wrong conclusion drawn from it (e.g. a wrong sum) still passes.
 - PDFs are read with `pypdf` text extraction: scanned (image-only) PDFs give no text.
 - `.docx` is read paragraph by paragraph; tables, headers and footnotes are not indexed.

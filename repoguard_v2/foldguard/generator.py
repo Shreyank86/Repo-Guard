@@ -15,10 +15,12 @@ SYSTEM = """You answer questions using ONLY the passages from the user's files g
 Respond with ONE JSON object and nothing else:
 {"status": "answer" or "insufficient_evidence",
  "answer": "<short answer>",
- "claims": [{"quote": "<text copied exactly, character for character, from one passage>",
+ "claims": [{"statement": "<the fact this claim supports, in your words>",
+             "quote": "<text copied exactly, character for character, from one passage>",
              "file": "<the file name after '### file:' above that passage, e.g. notes.md>"}]}
 Rules:
 - Every fact in the answer must be backed by a claim whose quote is copied exactly from a passage.
+- Each quote must directly support its statement; do not add claims unrelated to the question.
 - Quotes must be short (one sentence or line) and must not be paraphrased.
 - If the passages do not contain the answer, return {"status": "insufficient_evidence", "answer": "", "claims": []}.
 - Do not use outside knowledge."""
