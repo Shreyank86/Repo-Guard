@@ -18,13 +18,13 @@
 | M2 | Ingestion + AST parsing | ✅ Done | 10 pinned repositories indexed, 0 parse errors |
 | M3 | Chunking + index store | ✅ Done | `indexing/`, persisted indexes |
 | M4 | Hybrid retrieval + evaluation | ✅ Done | `outputs/runs/m4_retrieval/` (dev and test) |
-| M5 | LLM layer: simulated / Qwen NF4 / cached | ✅ Simulated and cached run. ⚠️ Qwen implemented but **not run** (no GPU) | `llm/backends.py`, `notebooks/colab_generate_qwen.ipynb` |
+| M5 | LLM layer: simulated / Qwen NF4 / cached | ✅ Simulated and cached run. ✅ Qwen NF4 run on 2026-12-05 (Colab T4, batched greedy; `docs/results_qwen/`) | `llm/backends.py`, `notebooks/colab_generate_qwen.ipynb` |
 | M6 | Claim extraction, AST verifier, benchmark | ✅ Done | 433 questions, audit found 0 failures |
 | M7 | 32 risk features, leakage test, feature report | ✅ Done | `outputs/runs/m7_features/` |
 | M8 | Environment, reward, reward check, baselines, DQN, REINFORCE | ✅ Done; check passed | `outputs/runs/m8_reward_simulation*/` |
 | M9 | Training: 5 seeds per algorithm, validation selection, collapse detection | ✅ Done | `outputs/runs/m9_m10_main/` |
 | M10 | Metrics, bootstrap CIs, risk–coverage, baselines vs RL, 5 ablations | ✅ Done | `report.md`, `results_test.csv`, figures |
-| M11 | CLI, Colab notebook, documentation | ✅ Done. ⚠️ Notebook not executed | `cli.py`, `docs/` |
+| M11 | CLI, Colab notebook, documentation | ✅ Done. Notebook executed on 2026-12-05 (batched Qwen generation on a Colab T4; results in `docs/results_qwen/`) | `cli.py`, `docs/` |
 
 ## 2. Directory tree
 
