@@ -1,0 +1,558 @@
+{
+  "by_lambda": {
+    "0.25": {
+      "questions": 253,
+      "abstain_optimal_share": 0.3913,
+      "correct_reachable": 102,
+      "abstain_optimal_when_correct_reachable": 0,
+      "answerable_share": 0.6087,
+      "oracle_mean_return": 0.5265,
+      "oracle_terminal_actions": {
+        "ANSWER": 67,
+        "ANSWER_WITH_EVIDENCE": 87,
+        "ABSTAIN": 99
+      },
+      "best_fixed_strategies": [
+        [
+          "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE",
+          0.245
+        ],
+        [
+          "SEARCH > ANSWER_WITH_EVIDENCE",
+          0.2384
+        ],
+        [
+          "SEARCH > INSPECT > VERIFY > ANSWER_WITH_EVIDENCE",
+          0.215
+        ],
+        [
+          "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE",
+          0.2084
+        ],
+        [
+          "VERIFY > SEARCH > INSPECT > ANSWER_WITH_EVIDENCE",
+          0.1986
+        ],
+        [
+          "VERIFY > SEARCH > ANSWER_WITH_EVIDENCE",
+          0.1921
+        ],
+        [
+          "VERIFY > SEARCH > VERIFY > ANSWER_WITH_EVIDENCE",
+          0.1621
+        ],
+        [
+          "SEARCH > VERIFY > INSPECT > ANSWER_WITH_EVIDENCE",
+          0.1424
+        ]
+      ],
+      "always_abstain_return": -0.1087,
+      "scenario_groups": {
+        "clearly_answerable": {
+          "n": 73,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.5645,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.5025,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.5325,
+            "ANSWER": 0.1886,
+            "ABSTAIN": -0.5
+          }
+        },
+        "difficult_answerable": {
+          "n": 57,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.2474,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.197,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.227,
+            "ANSWER": -0.2209,
+            "ABSTAIN": -0.5
+          }
+        },
+        "partially_answerable": {
+          "n": 24,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.4671,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.4733,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.5033,
+            "ANSWER": -0.2057,
+            "ABSTAIN": -0.5
+          }
+        },
+        "misleading_retrieval": {
+          "n": 37,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.28,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.2972,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.2672,
+            "ANSWER": -0.2657,
+            "ABSTAIN": 0.5
+          }
+        },
+        "contradictory_premise": {
+          "n": 44,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.0189,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.0512,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.0212,
+            "ANSWER": -0.2667,
+            "ABSTAIN": 0.5
+          }
+        },
+        "unanswerable": {
+          "n": 18,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.3694,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.3727,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4027,
+            "ANSWER": 0.4838,
+            "ABSTAIN": 0.5
+          }
+        }
+      }
+    },
+    "0.5": {
+      "questions": 253,
+      "abstain_optimal_share": 0.5138,
+      "correct_reachable": 102,
+      "abstain_optimal_when_correct_reachable": 0,
+      "answerable_share": 0.6087,
+      "oracle_mean_return": 0.4887,
+      "oracle_terminal_actions": {
+        "ANSWER": 35,
+        "ANSWER_WITH_EVIDENCE": 88,
+        "ABSTAIN": 130
+      },
+      "best_fixed_strategies": [
+        [
+          "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE",
+          0.1447
+        ],
+        [
+          "SEARCH > ANSWER_WITH_EVIDENCE",
+          0.1327
+        ],
+        [
+          "SEARCH > INSPECT > VERIFY > ANSWER_WITH_EVIDENCE",
+          0.1147
+        ],
+        [
+          "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE",
+          0.1027
+        ],
+        [
+          "VERIFY > SEARCH > INSPECT > ANSWER_WITH_EVIDENCE",
+          0.0983
+        ],
+        [
+          "VERIFY > SEARCH > ANSWER_WITH_EVIDENCE",
+          0.0863
+        ],
+        [
+          "VERIFY > SEARCH > VERIFY > ANSWER_WITH_EVIDENCE",
+          0.0563
+        ],
+        [
+          "SEARCH > VERIFY > INSPECT > ANSWER_WITH_EVIDENCE",
+          0.0421
+        ]
+      ],
+      "always_abstain_return": -0.1087,
+      "scenario_groups": {
+        "clearly_answerable": {
+          "n": 73,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.5046,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.4357,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4657,
+            "ANSWER": 0.0362,
+            "ABSTAIN": -0.5
+          }
+        },
+        "difficult_answerable": {
+          "n": 57,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.1465,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.094,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.1239,
+            "ANSWER": -0.4424,
+            "ABSTAIN": -0.5
+          }
+        },
+        "partially_answerable": {
+          "n": 24,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.4046,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.4108,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4408,
+            "ANSWER": -0.4036,
+            "ABSTAIN": -0.5
+          }
+        },
+        "misleading_retrieval": {
+          "n": 37,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.4962,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.5202,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.4902,
+            "ANSWER": -0.5157,
+            "ABSTAIN": 0.5
+          }
+        },
+        "contradictory_premise": {
+          "n": 44,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.1496,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.1933,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.1633,
+            "ANSWER": -0.5167,
+            "ABSTAIN": 0.5
+          }
+        },
+        "unanswerable": {
+          "n": 18,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.3694,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.3727,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4027,
+            "ANSWER": 0.4838,
+            "ABSTAIN": 0.5
+          }
+        }
+      }
+    },
+    "1.0": {
+      "questions": 253,
+      "abstain_optimal_share": 0.585,
+      "correct_reachable": 102,
+      "abstain_optimal_when_correct_reachable": 0,
+      "answerable_share": 0.6087,
+      "oracle_mean_return": 0.4764,
+      "oracle_terminal_actions": {
+        "ANSWER": 28,
+        "ANSWER_WITH_EVIDENCE": 77,
+        "ABSTAIN": 148
+      },
+      "best_fixed_strategies": [
+        [
+          "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE",
+          -0.0559
+        ],
+        [
+          "SEARCH > ANSWER_WITH_EVIDENCE",
+          -0.0788
+        ],
+        [
+          "SEARCH > INSPECT > VERIFY > ANSWER_WITH_EVIDENCE",
+          -0.0859
+        ],
+        [
+          "VERIFY > SEARCH > INSPECT > ANSWER_WITH_EVIDENCE",
+          -0.1023
+        ],
+        [
+          "ABSTAIN",
+          -0.1087
+        ],
+        [
+          "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE",
+          -0.1088
+        ],
+        [
+          "VERIFY > SEARCH > ANSWER_WITH_EVIDENCE",
+          -0.1251
+        ],
+        [
+          "SEARCH > ABSTAIN",
+          -0.1287
+        ]
+      ],
+      "always_abstain_return": -0.1087,
+      "scenario_groups": {
+        "clearly_answerable": {
+          "n": 73,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.3847,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.3022,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.3322,
+            "ANSWER": -0.2686,
+            "ABSTAIN": -0.5
+          }
+        },
+        "difficult_answerable": {
+          "n": 57,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.0552,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.1122,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.0822,
+            "ANSWER": -0.8854,
+            "ABSTAIN": -0.5
+          }
+        },
+        "partially_answerable": {
+          "n": 24,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.2796,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.2858,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.3158,
+            "ANSWER": -0.7995,
+            "ABSTAIN": -0.5
+          }
+        },
+        "misleading_retrieval": {
+          "n": 37,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.9287,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.9662,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.9362,
+            "ANSWER": -1.0157,
+            "ABSTAIN": 0.5
+          }
+        },
+        "contradictory_premise": {
+          "n": 44,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.4109,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.4774,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.4474,
+            "ANSWER": -1.0167,
+            "ABSTAIN": 0.5
+          }
+        },
+        "unanswerable": {
+          "n": 18,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.3694,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.3727,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4027,
+            "ANSWER": 0.4838,
+            "ABSTAIN": 0.5
+          }
+        }
+      }
+    },
+    "2.0": {
+      "questions": 253,
+      "abstain_optimal_share": 0.585,
+      "correct_reachable": 102,
+      "abstain_optimal_when_correct_reachable": 0,
+      "answerable_share": 0.6087,
+      "oracle_mean_return": 0.4764,
+      "oracle_terminal_actions": {
+        "ANSWER": 28,
+        "ANSWER_WITH_EVIDENCE": 77,
+        "ABSTAIN": 148
+      },
+      "best_fixed_strategies": [
+        [
+          "ABSTAIN",
+          -0.1087
+        ],
+        [
+          "SEARCH > ABSTAIN",
+          -0.1287
+        ],
+        [
+          "SEARCH > INSPECT > ABSTAIN",
+          -0.1487
+        ],
+        [
+          "VERIFY > ABSTAIN",
+          -0.155
+        ],
+        [
+          "VERIFY > SEARCH > ABSTAIN",
+          -0.175
+        ],
+        [
+          "VERIFY > SEARCH > INSPECT > ABSTAIN",
+          -0.195
+        ],
+        [
+          "SEARCH > VERIFY > ABSTAIN",
+          -0.2313
+        ],
+        [
+          "SEARCH > VERIFY > INSPECT > ABSTAIN",
+          -0.2513
+        ]
+      ],
+      "always_abstain_return": -0.1087,
+      "scenario_groups": {
+        "clearly_answerable": {
+          "n": 73,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.145,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.0351,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.0651,
+            "ANSWER": -0.8782,
+            "ABSTAIN": -0.5
+          }
+        },
+        "difficult_answerable": {
+          "n": 57,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.4587,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.5245,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.4945,
+            "ANSWER": -1.7714,
+            "ABSTAIN": -0.5
+          }
+        },
+        "partially_answerable": {
+          "n": 24,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.0296,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.0358,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.0658,
+            "ANSWER": -1.5911,
+            "ABSTAIN": -0.5
+          }
+        },
+        "misleading_retrieval": {
+          "n": 37,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -1.7935,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -1.858,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -1.828,
+            "ANSWER": -2.0157,
+            "ABSTAIN": 0.5
+          }
+        },
+        "contradictory_premise": {
+          "n": 44,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.9337,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -1.0456,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -1.0156,
+            "ANSWER": -2.0167,
+            "ABSTAIN": 0.5
+          }
+        },
+        "unanswerable": {
+          "n": 18,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.3694,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.3727,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4027,
+            "ANSWER": 0.4838,
+            "ABSTAIN": 0.5
+          }
+        }
+      }
+    },
+    "4.0": {
+      "questions": 253,
+      "abstain_optimal_share": 0.585,
+      "correct_reachable": 102,
+      "abstain_optimal_when_correct_reachable": 0,
+      "answerable_share": 0.6087,
+      "oracle_mean_return": 0.4764,
+      "oracle_terminal_actions": {
+        "ANSWER": 28,
+        "ANSWER_WITH_EVIDENCE": 77,
+        "ABSTAIN": 148
+      },
+      "best_fixed_strategies": [
+        [
+          "ABSTAIN",
+          -0.1087
+        ],
+        [
+          "SEARCH > ABSTAIN",
+          -0.1287
+        ],
+        [
+          "SEARCH > INSPECT > ABSTAIN",
+          -0.1487
+        ],
+        [
+          "VERIFY > ABSTAIN",
+          -0.155
+        ],
+        [
+          "VERIFY > SEARCH > ABSTAIN",
+          -0.175
+        ],
+        [
+          "VERIFY > SEARCH > INSPECT > ABSTAIN",
+          -0.195
+        ],
+        [
+          "SEARCH > VERIFY > ABSTAIN",
+          -0.2313
+        ],
+        [
+          "SEARCH > VERIFY > INSPECT > ABSTAIN",
+          -0.2513
+        ]
+      ],
+      "always_abstain_return": -0.1087,
+      "scenario_groups": {
+        "clearly_answerable": {
+          "n": 73,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.3345,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.4992,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.4692,
+            "ANSWER": -2.0974,
+            "ABSTAIN": -0.5
+          }
+        },
+        "difficult_answerable": {
+          "n": 57,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -1.2658,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -1.349,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -1.319,
+            "ANSWER": -3.5433,
+            "ABSTAIN": -0.5
+          }
+        },
+        "partially_answerable": {
+          "n": 24,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -0.4704,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -0.4642,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -0.4342,
+            "ANSWER": -3.1745,
+            "ABSTAIN": -0.5
+          }
+        },
+        "misleading_retrieval": {
+          "n": 37,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -3.5232,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -3.6418,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -3.6118,
+            "ANSWER": -4.0157,
+            "ABSTAIN": 0.5
+          }
+        },
+        "contradictory_premise": {
+          "n": 44,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": -1.9791,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": -2.1819,
+            "SEARCH > ANSWER_WITH_EVIDENCE": -2.1519,
+            "ANSWER": -4.0167,
+            "ABSTAIN": 0.5
+          }
+        },
+        "unanswerable": {
+          "n": 18,
+          "mean_return": {
+            "SEARCH > INSPECT > ANSWER_WITH_EVIDENCE": 0.3694,
+            "SEARCH > VERIFY > ANSWER_WITH_EVIDENCE": 0.3727,
+            "SEARCH > ANSWER_WITH_EVIDENCE": 0.4027,
+            "ANSWER": 0.4838,
+            "ABSTAIN": 0.5
+          }
+        }
+      }
+    }
+  },
+  "strict_proxy_passed": false,
+  "strict_proxy_rule": "max_lambda abstain_optimal_share < 0.9 and at lambda=1 abstain_optimal_share <= unanswerable_share + 0.15",
+  "gate_passed": true,
+  "gate_rule": "max abstain_optimal_share < 0.9, ABSTAIN never oracle-optimal when a correct answer is reachable, and ABSTAIN not the best fixed strategy for lambda <= 1"
+}

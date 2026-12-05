@@ -85,4 +85,4 @@ Retrieval is evaluated on v1's retrieval benchmark (`../data/retrieval/retrieval
 * 95% bootstrap CIs for coverage, accuracy-among-answered and hallucination rate, in `results_test.csv`.
 * The risk–coverage curve over the λ grid and its area (AURC).
 
-**Generator.** The local results use the **simulated** generator (`simulated-code-llm-v1`, format error rate 0.10, near-miss confusion 0.5). Live-LLM results require running `notebooks/colab_generate_qwen.ipynb` on a GPU; they have **not** been produced yet.
+**Generator.** The local results use the **simulated** generator (`simulated-code-llm-v1`, format error rate 0.10, near-miss confusion 0.5). Live-LLM results for Qwen2.5-Coder-3B (NF4, batched greedy generation on a Colab T4) were produced with `notebooks/colab_generate_qwen.ipynb`; see `docs/results.md` Part A.

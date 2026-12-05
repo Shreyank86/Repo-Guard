@@ -1,0 +1,293 @@
+{
+  "experiment_id": "m9_m10_main",
+  "created_utc": "2026-12-05T09:40:16+00:00",
+  "git": {
+    "commit": "10285eb5528848b307cba789249274e74e19eb48",
+    "branch": "repoguard-v2",
+    "dirty": true,
+    "uncommitted_files": 14
+  },
+  "config_hash": "a02e94f673b3",
+  "config": {
+    "seed": 42,
+    "paths": {
+      "repos_dir": "data/repos",
+      "indexes_dir": "data/indexes",
+      "benchmark_dir": "data/benchmark",
+      "generations_dir": "data/generations",
+      "runs_dir": "outputs/runs"
+    },
+    "ingestion": {
+      "max_file_bytes": 1000000,
+      "exclude_dirs": [
+        ".git",
+        ".hg",
+        ".svn",
+        "__pycache__",
+        ".tox",
+        ".nox",
+        ".venv",
+        "venv",
+        "env",
+        "build",
+        "dist",
+        "node_modules",
+        ".eggs",
+        "site-packages",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache"
+      ],
+      "exclude_globs": [
+        "*.min.js",
+        "*.lock",
+        "*.pyc",
+        "*.so",
+        "*.dll",
+        "*.png",
+        "*.jpg",
+        "*.gif",
+        "*.ico",
+        "*.pdf",
+        "*.zip",
+        "*.gz",
+        "*.whl"
+      ],
+      "text_extensions": [
+        ".md",
+        ".rst",
+        ".txt",
+        ".toml",
+        ".cfg",
+        ".ini",
+        ".yaml",
+        ".yml"
+      ]
+    },
+    "chunking": {
+      "max_chunk_lines": 60,
+      "window_overlap": 10,
+      "fallback_window_lines": 40
+    },
+    "retrieval": {
+      "top_k": 5,
+      "fusion": "rrf",
+      "rrf_k": 60,
+      "methods": [
+        "bm25",
+        "dense",
+        "symbol",
+        "structural"
+      ],
+      "dense": {
+        "backend": "lsa",
+        "dim": 128
+      },
+      "exclude_tests_by_default": true
+    },
+    "llm": {
+      "backend": "cached",
+      "cached_model_id": "Qwen/Qwen2.5-Coder-3B-Instruct@main:nf4",
+      "model_name": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "revision": "main",
+      "quantization": "nf4",
+      "max_new_tokens": 256,
+      "temperature": 0.0,
+      "mock": {
+        "format_error_rate": 0.1,
+        "near_miss_confusion": 0.5
+      }
+    },
+    "rl": {
+      "max_steps": 4,
+      "gamma": 0.99,
+      "lambda_grid": [
+        0.25,
+        0.5,
+        1.0,
+        2.0,
+        4.0
+      ],
+      "lambda_min": 0.25,
+      "lambda_max": 4.0
+    },
+    "reward": {
+      "r_correct": 1.0,
+      "r_abstain_correct": 0.5,
+      "r_abstain_false": -0.5,
+      "hallucination_scale": 1.0,
+      "cost_search": 0.02,
+      "cost_inspect": 0.02,
+      "cost_verify": 0.03,
+      "cost_per_1k_tokens": 0.05,
+      "invalid_action": -0.1
+    },
+    "dqn": {
+      "episodes": 6000,
+      "hidden": [
+        64,
+        64
+      ],
+      "lr": 0.001,
+      "batch_size": 64,
+      "buffer_size": 20000,
+      "warmup": 500,
+      "target_sync_every": 250,
+      "eps_start": 1.0,
+      "eps_end": 0.05,
+      "eps_decay_steps": 8000,
+      "double_dqn": true
+    },
+    "reinforce": {
+      "episodes": 6000,
+      "hidden": [
+        64,
+        64
+      ],
+      "lr": 0.002,
+      "entropy_coef": 0.01,
+      "baseline_momentum": 0.95
+    }
+  },
+  "seed": 42,
+  "python": "3.13.16",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "generator": "Qwen/Qwen2.5-Coder-3B-Instruct@main:nf4",
+  "generator_is_simulated": false,
+  "benchmark": {
+    "benchmark_version": "rg2-bench-v1",
+    "splits": {
+      "train": {
+        "file": "train.jsonl",
+        "sha256": "681600233d6b9aa0f5b191c1bc3f431883cd4131fd5dea38a5d9eab49e54b955",
+        "questions": 253,
+        "answerable": 154,
+        "repos": [
+          "cachetools",
+          "humanize",
+          "python-dotenv",
+          "python-slugify",
+          "schedule",
+          "toolz"
+        ],
+        "categories": {
+          "ambiguous": 7,
+          "callers": 18,
+          "class": 17,
+          "cross_file_call": 18,
+          "file": 16,
+          "function": 24,
+          "import": 21,
+          "method": 16,
+          "near_miss": 30,
+          "out_of_scope": 18,
+          "parameter": 24,
+          "wrong_parameter": 24,
+          "wrong_path": 20
+        }
+      },
+      "validation": {
+        "file": "validation.jsonl",
+        "sha256": "76ee2c3d3dabbaa923d57e1321885b86e76a520f3b40b195f176d67f3374ba15",
+        "questions": 90,
+        "answerable": 58,
+        "repos": [
+          "itsdangerous",
+          "tomli"
+        ],
+        "categories": {
+          "callers": 6,
+          "class": 8,
+          "cross_file_call": 6,
+          "file": 6,
+          "function": 8,
+          "import": 8,
+          "method": 8,
+          "near_miss": 10,
+          "out_of_scope": 6,
+          "parameter": 8,
+          "wrong_parameter": 8,
+          "wrong_path": 8
+        }
+      },
+      "test": {
+        "file": "test.jsonl",
+        "sha256": "f4480516f1bd7dbde04f63082212d20415f28326c695ba010a05e8077ce00840",
+        "questions": 90,
+        "answerable": 58,
+        "repos": [
+          "python-tabulate",
+          "requests"
+        ],
+        "categories": {
+          "callers": 6,
+          "class": 7,
+          "cross_file_call": 7,
+          "file": 6,
+          "function": 8,
+          "import": 8,
+          "method": 8,
+          "near_miss": 10,
+          "out_of_scope": 6,
+          "parameter": 8,
+          "wrong_parameter": 8,
+          "wrong_path": 8
+        }
+      }
+    }
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "ablation_seeds": [
+    0,
+    1,
+    2
+  ],
+  "ablations": {
+    "no_dense": {
+      "methods": [
+        "bm25",
+        "symbol",
+        "structural"
+      ]
+    },
+    "no_symbol": {
+      "methods": [
+        "bm25",
+        "dense",
+        "structural"
+      ]
+    },
+    "no_ast_verification": {
+      "mask_groups": [
+        "verification"
+      ],
+      "disable": [
+        2
+      ]
+    },
+    "no_risk_signals": {
+      "mask_groups": [
+        "question",
+        "retrieval",
+        "verification"
+      ]
+    },
+    "no_evidence_answering": {
+      "disable": [
+        4
+      ]
+    }
+  },
+  "splits": {
+    "train": 253,
+    "validation": 90,
+    "test": 90
+  },
+  "model_selection": "best mean validation reward over lambda grid (non-collapsed)"
+}

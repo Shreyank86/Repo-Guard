@@ -1,5 +1,7 @@
 # RepoGuard 2.0: final completion report (2026-12-02)
 
+> **Update 2026-12-05:** the Qwen2.5-Coder-3B run has now been executed. Its results are in `docs/results.md` (Part A) and `docs/results_qwen/`. Several simulated conclusions in this report do **not** hold for Qwen. Hallucination is 8.4% for DQN at λ = 1, not under 0.5%, and the rule-based controller beats DQN at λ ≥ 1. This report is otherwise kept as the record of the simulated milestone run.
+
 **Bottom line.** Milestones M1–M11 are implemented and run end to end on CPU, and all 79 tests pass. Every controller result in this report was produced with a **SIMULATED generator**, a deterministic rule-based stand-in for the LLM, because this machine has no GPU. The Qwen2.5-Coder-3B integration and the Colab notebook are written but have **not been executed**, so no real-LLM result is claimed anywhere.
 
 **Constraints respected.**
@@ -277,12 +279,12 @@ AI coding assistants confidently invent functions, files and parameters that don
 - a small learned controller decides whether to look up code, check a draft, answer or decline;
 - the user sets a caution dial, λ.
 
-Tested on 10 open-source projects, including trick questions about things that don't exist, plain retrieval-augmented answering hallucinated in 16% of its answers. RepoGuard's controllers stayed under 0.5% and were right about 95% of the time when they answered. The learned controller does as well as a carefully hand-written one, without anyone writing the rules. These numbers come from a simulated LLM; the real-model run is prepared but not done.
+Tested on 10 open-source projects, including trick questions about things that don't exist, plain retrieval-augmented answering hallucinated in 16% of its answers. With the simulated LLM, RepoGuard's controllers stayed under 0.5%. **With the real Qwen2.5-Coder-3B this does not hold:** LLM only hallucinated in 69% of its answers and RAG in 35%. The hand-written controller reached 0% at 48% coverage, while the learned DQN controller reached 8% at λ = 1 and trailed the hand-written one at λ ≥ 1 (see `docs/results.md`).
 
 ## 12. Viva Q&A (full set in `docs/viva.md`)
 
 **Why RL if the rule-based policy ties?**
-RL learned an equally good policy automatically, including when to skip verification, and it adapts to λ. With a real LLM, whose failures are harder to hand-code, that advantage may grow; this is untested. We do not claim RL is superior.
+RL learned an equally good policy automatically, including when to skip verification, and it adapts to λ. With the real Qwen model this did not happen: the rule-based controller beat DQN at λ ≥ 1. We do not claim RL is superior.
 
 **What counts as a hallucination?**
 An answer with a claim the verifier refutes, or any answer to a trap question. It is reported over answered questions, with the denominator.
