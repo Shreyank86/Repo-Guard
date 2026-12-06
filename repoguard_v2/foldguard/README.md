@@ -3,6 +3,7 @@
 Answers questions **only** from the files in one local folder, and declines otherwise.
 Built on RepoGuard v2: BM25 + LSA retrieval fused with RRF, RepoGuard's chunker, and its
 AST index and claim verifier for `.py` files. RepoGuard itself is unchanged.
+An opt-in [web mode](#web-mode---web-mcp-ask_with_web) falls back to Wikipedia and Brave Search.
 
 Pipeline: retrieve top-5 chunks → Qwen2.5-3B (Ollama, temperature 0, seed 42) returns JSON
 `{status, answer, claims: [{statement, quote, file}]}` → each claim is checked:
@@ -32,19 +33,48 @@ Run everything from `repoguard_v2/` with its venv active.
 ```bash
 python -m foldguard.cli index --path <folder>                  # indexes .txt .md .pdf .docx .py
 python -m foldguard.cli ask --path <folder> --question "..."   # add --debug to see every claim's status
+python -m foldguard.cli ask --path <folder> --question "..." --web   # folder, then Wikipedia, then Brave
 python -m foldguard.mcp_server                                 # stdio MCP server (needs FOLDGUARD_PATH)
 python -m pytest foldguard/tests                               # unit tests (no Ollama needed)
 python -m foldguard.eval.run_eval                              # original 20-question eval
 python -m foldguard.eval.run_eval --questions foldguard/eval/questions_heldout.json --out foldguard/eval/results_heldout.json
+python -m foldguard.eval.run_eval --web --questions foldguard/eval/questions_web.json --out foldguard/eval/results_web.json
 ```
 
 The index is written to `<folder>/.foldguard/`. `ask` builds it if it is missing; run `index`
 again after the files change. `OLLAMA_URL` and `FOLDGUARD_MODEL` override the server and model.
 
+## Web mode (`--web`, MCP `ask_with_web`)
+
+Sources are tried in order; the first one whose answer has **every** claim VERIFIED wins:
+
+1. **Your folder**, the normal pipeline above.
+2. **Wikipedia**, via the MediaWiki API: search with the question, then fetch the plain-text
+   extract of each of the top 3 articles.
+3. **Brave Search**, only if `BRAVE_API_KEY` is set: top 3 results, each page fetched and its
+   HTML stripped to text (scripts and styles dropped). Otherwise skipped.
+
+For a web source the fetched text is split into 150-word chunks (30-word overlap), ranked with
+RepoGuard's BM25, and the top 5 go to the same model (temperature 0, seed 42), which must return
+claims with an exact `quote` and the `url` it came from. A web claim is VERIFIED only if that URL
+was fetched in this request, the quote appears verbatim (whitespace-normalised, case-sensitive)
+in the text fetched from it, and it passes the same relevance check as folder claims.
+
+Answers start with `From your files` or `From the web (sourced, not guaranteed true)`; web
+answers list each quote with its URL, then the links. If no source verifies:
+`I couldn't find a verified answer in your files or on the web.` (`ask_my_folder` and plain
+`ask` are unchanged and unlabelled.)
+
+HTTP: `urllib`, User-Agent `FolderGuard/0.1 (https://github.com/Shreyank86/Repo-Guard)`, 10 s timeout, responses up to 2 MB, only
+http(s) URLs. Every response (Wikipedia, Brave, fetched pages) is cached on disk by URL in
+`~/.cache/foldguard/web/` (override with `FOLDGUARD_CACHE`); entries never expire, so delete the
+folder to refresh. A source that cannot be reached is skipped and the next one is tried.
+
 ## MCP server (Antigravity)
 
-`foldguard/mcp_server.py` is a stdio MCP server with one tool, `ask_my_folder(question)`,
-over the folder in `FOLDGUARD_PATH`. Add this entry to Antigravity's `mcp_config.json`
+`foldguard/mcp_server.py` is a stdio MCP server with two tools over the folder in
+`FOLDGUARD_PATH`: `ask_my_folder(question)` (folder only) and `ask_with_web(question)` (folder,
+then Wikipedia, then Brave; add `"BRAVE_API_KEY"` to `env` to enable Brave). Add this entry to Antigravity's `mcp_config.json`
 (Agent panel → `...` → MCP Servers → Manage MCP Servers → View raw config), and set
 `FOLDGUARD_PATH` to your folder:
 
@@ -114,7 +144,56 @@ The one "wrong" answer is a scoring artefact: "Are dogs allowed inside the garde
 answered "No" with the quote "Dogs are not allowed inside the garden fence.", but the expected
 string fixed in advance was "not allowed". It is left as scored.
 
+### Web mode (`eval/questions_web.json`, `eval/results_web.json`)
+
+20 general-knowledge questions (10 Wikipedia answers; 10 it cannot: made-up people or events,
+false premises, private facts), written and committed (62cc013) before the web code was written,
+run once on 2026-12-06 at commit 4daf833, with the sample folder as the local source and no
+`BRAVE_API_KEY` (so Wikipedia was the only web source). No code was tuned afterwards.
+
+| | count |
+|---|---|
+| Answerable: answered correctly | 5 / 10 (all from Wikipedia) |
+| Answerable: answered wrongly | 0 / 10 |
+| Answerable: declined | 5 / 10 |
+| Unanswerable: declined | 10 / 10 |
+| Unanswerable: answered | 0 / 10 |
+
+Why the 5 answerable questions were declined:
+
+- García Márquez, Starry Night: the model gave the right answer but "quoted" text that was
+  stitched from neighbouring sentences or retyped; the quote check rejected it (NOT_FOUND).
+- First woman Nobel laureate: one claim's quote was verbatim and correct, a second was not;
+  one failing claim declines the whole answer.
+- Atomic number 79: right answer ("gold"), but the quote came from the generic "Chemical
+  element" article and did not mention gold (UNSUPPORTED).
+- Capital of Burkina Faso: the model found no answer in the passages it was given.
+
+Notes on the unanswerable side: for "What was the name of Isaac Newton's daughter?" (false
+premise) the model answered "Cecil George Newton", a different person's son, from the Kathleen
+Newton article. It was declined only because the quote was not verbatim. The quote check is not
+built to catch this kind of answer, and the decline should not be counted as a success of it.
+The last question ("home phone number of the mayor of Lyon") got HTTP 429 (Too Many Requests)
+from Wikipedia and was declined without being tested. The run sent the User-Agent
+`FolderGuard/0.1 (local question-answering tool that quotes its sources; Python urllib)`; it
+was changed to the repo URL afterwards, and nothing else changed.
+
 ## Limitations
+
+Web mode:
+
+- **Web pages can be wrong.** A verified web answer only means the quoted words are on the
+  linked page; Wikipedia and other sites can be mistaken, out of date or vandalised. That is
+  why web answers are labelled "not guaranteed true".
+- **Quote checks cannot catch wrong reasoning.** A real, relevant quote can still back a wrong
+  conclusion, or an answer that accepts a false premise in the question.
+- Wikipedia rate-limits clients (HTTP 429 seen in the eval); the source is then skipped.
+- Search uses the question text as-is; if Wikipedia's top 3 hits miss the right article, the
+  answer is declined (or comes from Brave).
+- Only English Wikipedia. Pages built by JavaScript give little or no text after HTML stripping.
+- The cache never expires, so a cached page can be older than the live one.
+
+Folder mode:
 
 - **Quote checks cannot catch wrong reasoning or arithmetic.** A correct, relevant quote can back
   a wrong conclusion (the model answered 45 from `return BASE_MINUTES + 15` with

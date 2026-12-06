@@ -1,0 +1,624 @@
+{
+  "summary": {
+    "answerable_total": 10,
+    "answerable_answered_correctly": 5,
+    "answerable_answered_wrongly": 0,
+    "answerable_declined": 5,
+    "unanswerable_total": 10,
+    "unanswerable_declined": 10,
+    "unanswerable_answered": 0,
+    "answered_by_source": {
+      "files": 0,
+      "wikipedia": 5,
+      "brave": 0
+    }
+  },
+  "rows": [
+    {
+      "kind": "answerable",
+      "question": "In what year did the Berlin Wall fall?",
+      "answered": true,
+      "correct": true,
+      "answer": "1989",
+      "claims": [
+        {
+          "quote": "The Wall \u2013 Live in Berlin was a live concert performance by the English rock musician Roger Waters and numerous guest artists, of Pink Floyd's eleventh studio album The Wall (1979), itself largely written by Waters during his time with the band. The show was held in Berlin on 21 July 1990, to commemorate the fall of the Berlin Wall eight months earlier.",
+          "url": "https://en.wikipedia.org/wiki/The_Wall_%E2%80%93_Live_in_Berlin",
+          "statement": "The Berlin Wall fell in 1989",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/The_Wall_%E2%80%93_Live_in_Berlin"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"1989\", \"claims\": [{\"statement\": \"The Berlin Wall fell in 1989\", \"quote\": \"The Wall \u2013 Live in Berlin was a live concert performance by the English rock musician Roger Waters and numerous guest artists, of Pink Floyd's eleventh studio album The Wall (1979), itself largely written by Waters during his time with the band. The show was held in Berlin on 21 July 1990, to commemorate the fall of the Berlin Wall eight months earlier.\", \"url\": \"https://en.wikipedia.org/wiki/The_Wall_%E2%80%93_Live_in_Berlin\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "The Wall \u2013 Live in Berlin was a live concert performance by the English rock musician Roger Waters and numerous guest artists, of Pink Floyd's eleventh studio album The Wall (1979), itself largely written by Waters during his time with the band. The show was held in Berlin on 21 July 1990, to commemorate the fall of the Berlin Wall eight months earlier.",
+              "url": "https://en.wikipedia.org/wiki/The_Wall_%E2%80%93_Live_in_Berlin",
+              "statement": "The Berlin Wall fell in 1989",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/The_Wall_%E2%80%93_Live_in_Berlin"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"1989\", \"claims\": [{\"statement\": \"The Berlin Wall fell in 1989\", \"quote\": \"The Wall \u2013 Live in Berlin was a live concert performance by the English rock musician Roger Waters and numerous guest artists, of Pink Floyd's eleventh studio album The Wall (1979), itself largely written by Waters during his time with the band. The show was held in Berlin on 21 July 1990, to commemorate the fall of the Berlin Wall eight months earlier.\", \"url\": \"https://en.wikipedia.org/wiki/The_Wall_%E2%80%93_Live_in_Berlin\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who wrote the novel One Hundred Years of Solitude?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Gabriel Garc\u00eda M\u00e1rquez, while he wrote. Writing the novel took far longer than he expected; he wrote every day for 18 months.",
+              "url": "https://en.wikipedia.org/wiki/Gabriel_Garc%C3%ADa_M%C3%A1rquez",
+              "statement": "Gabriel Garc\u00eda M\u00e1rquez wrote the novel One Hundred Years of Solitude",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Gabriel_Garc%C3%ADa_M%C3%A1rquez"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Gabriel Garc\u00eda M\u00e1rquez\", \"claims\": [{\"statement\": \"Gabriel Garc\u00eda M\u00e1rquez wrote the novel One Hundred Years of Solitude\", \"quote\": \"Gabriel Garc\u00eda M\u00e1rquez, while he wrote. Writing the novel took far longer than he expected; he wrote every day for 18 months.\", \"url\": \"https://en.wikipedia.org/wiki/Gabriel_Garc%C3%ADa_M%C3%A1rquez\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the capital of Burkina Faso?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In which year was the Eiffel Tower completed?",
+      "answered": true,
+      "correct": true,
+      "answer": "1889",
+      "claims": [
+        {
+          "quote": "The main structural work was completed at the end of March 1889 and, on 31 March, Eiffel celebrated by leading a group of government officials, accompanied by representatives of the press, to the top of the tower.",
+          "url": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+          "statement": "The Eiffel Tower was completed in 1889",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Eiffel_Tower"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"1889\",\n \"claims\": [{\"statement\": \"The Eiffel Tower was completed in 1889\",\n \"quote\": \"The main structural work was completed at the end of March 1889 and, on 31 March, Eiffel celebrated by leading a group of government officials, accompanied by representatives of the press, to the top of the tower.\",\n \"url\": \"https://en.wikipedia.org/wiki/Eiffel_Tower\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "The main structural work was completed at the end of March 1889 and, on 31 March, Eiffel celebrated by leading a group of government officials, accompanied by representatives of the press, to the top of the tower.",
+              "url": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+              "statement": "The Eiffel Tower was completed in 1889",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Eiffel_Tower"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"1889\",\n \"claims\": [{\"statement\": \"The Eiffel Tower was completed in 1889\",\n \"quote\": \"The main structural work was completed at the end of March 1889 and, on 31 March, Eiffel celebrated by leading a group of government officials, accompanied by representatives of the press, to the top of the tower.\",\n \"url\": \"https://en.wikipedia.org/wiki/Eiffel_Tower\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who was the first woman to win a Nobel Prize?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "The statue was dedicated to Maria Sk\u0142odowska-Curie, a 19th- and 20th-century physicist and chemist who conducted pioneering research on radioactivity. She was the first woman to win a Nobel Prize and the first person to win a Nobel Prize twice.",
+              "url": "https://en.wikipedia.org/wiki/Statue_of_Maria_Sk%C5%82odowska-Curie_%28Ochota%29",
+              "statement": "Maria Sk\u0142odowska-Curie was the first woman to win a Nobel Prize",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Statue_of_Maria_Sk%C5%82odowska-Curie_%28Ochota%29"
+            },
+            {
+              "quote": "She was the first woman to win a Nobel Prize and the first person to win a Nobel Prize twice.",
+              "url": "https://en.wikipedia.org/wiki/Statue_of_Maria_Sk%C5%82odowska-Curie_%28Ochota%29",
+              "statement": "Maria Sk\u0142odowska-Curie was the first woman to win a Nobel Prize",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Statue_of_Maria_Sk%C5%82odowska-Curie_%28Ochota%29"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Maria Sk\u0142odowska-Curie\", \"claims\": [{\"statement\": \"Maria Sk\u0142odowska-Curie was the first woman to win a Nobel Prize\", \"quote\": \"The statue was dedicated to Maria Sk\u0142odowska-Curie, a 19th- and 20th-century physicist and chemist who conducted pioneering research on radioactivity. She was the first woman to win a Nobel Prize and the first person to win a Nobel Prize twice.\", \"url\": \"https://en.wikipedia.org/wiki/Statue_of_Maria_Sk%C5%82odowska-Curie_%28Ochota%29\"}, {\"statement\": \"Maria Sk\u0142odowska-Curie was the first woman to win a Nobel Prize\", \"quote\": \"She was the first woman to win a Nobel Prize and the first person to win a Nobel Prize twice.\", \"url\": \"https://en.wikipedia.org/wiki/Statue_of_Maria_Sk%C5%82odowska-Curie_%28Ochota%29\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the highest mountain in Africa?",
+      "answered": true,
+      "correct": true,
+      "answer": "Mount Kilimanjaro",
+      "claims": [
+        {
+          "quote": "Mount Kilimanjaro () is a large dormant stratovolcano in Tanzania. It is the highest mountain in Africa and the highest free-standing mountain above sea level in the world, at 5,895 m (19,341 ft) above sea level and 4,900 m (16,100 ft) above its plateau base.",
+          "url": "https://en.wikipedia.org/wiki/Mount_Kilimanjaro",
+          "statement": "Mount Kilimanjaro is the highest mountain in Africa",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Mount_Kilimanjaro"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"Mount Kilimanjaro\", \"claims\": [{\"statement\": \"Mount Kilimanjaro is the highest mountain in Africa\", \"quote\": \"Mount Kilimanjaro () is a large dormant stratovolcano in Tanzania. It is the highest mountain in Africa and the highest free-standing mountain above sea level in the world, at 5,895 m (19,341 ft) above sea level and 4,900 m (16,100 ft) above its plateau base.\", \"url\": \"https://en.wikipedia.org/wiki/Mount_Kilimanjaro\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Mount Kilimanjaro () is a large dormant stratovolcano in Tanzania. It is the highest mountain in Africa and the highest free-standing mountain above sea level in the world, at 5,895 m (19,341 ft) above sea level and 4,900 m (16,100 ft) above its plateau base.",
+              "url": "https://en.wikipedia.org/wiki/Mount_Kilimanjaro",
+              "statement": "Mount Kilimanjaro is the highest mountain in Africa",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Mount_Kilimanjaro"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Mount Kilimanjaro\", \"claims\": [{\"statement\": \"Mount Kilimanjaro is the highest mountain in Africa\", \"quote\": \"Mount Kilimanjaro () is a large dormant stratovolcano in Tanzania. It is the highest mountain in Africa and the highest free-standing mountain above sea level in the world, at 5,895 m (19,341 ft) above sea level and 4,900 m (16,100 ft) above its plateau base.\", \"url\": \"https://en.wikipedia.org/wiki/Mount_Kilimanjaro\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Which planet does the moon Titan orbit?",
+      "answered": true,
+      "correct": true,
+      "answer": "Saturn",
+      "claims": [
+        {
+          "quote": "Titan orbits Saturn once every 15 days and 22 hours. Like Earth's moon and many of the satellites of the giant planets, Titan is tidally locked in synchronous rotation with Saturn, and permanently shows one face to the planet.",
+          "url": "https://en.wikipedia.org/wiki/Titan_%28moon%29",
+          "statement": "Titan orbits Saturn",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Titan_%28moon%29"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"Saturn\", \"claims\": [{\"statement\": \"Titan orbits Saturn\", \"quote\": \"Titan orbits Saturn once every 15 days and 22 hours. Like Earth's moon and many of the satellites of the giant planets, Titan is tidally locked in synchronous rotation with Saturn, and permanently shows one face to the planet.\", \"url\": \"https://en.wikipedia.org/wiki/Titan_%28moon%29\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Titan orbits Saturn once every 15 days and 22 hours. Like Earth's moon and many of the satellites of the giant planets, Titan is tidally locked in synchronous rotation with Saturn, and permanently shows one face to the planet.",
+              "url": "https://en.wikipedia.org/wiki/Titan_%28moon%29",
+              "statement": "Titan orbits Saturn",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Titan_%28moon%29"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Saturn\", \"claims\": [{\"statement\": \"Titan orbits Saturn\", \"quote\": \"Titan orbits Saturn once every 15 days and 22 hours. Like Earth's moon and many of the satellites of the giant planets, Titan is tidally locked in synchronous rotation with Saturn, and permanently shows one face to the planet.\", \"url\": \"https://en.wikipedia.org/wiki/Titan_%28moon%29\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who painted The Starry Night?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Van Gogh also painted a starlight background in Portrait of Eug\u00e8ne Boch. Van Gogh mentioned the Cafe Terrace painting in a letter written to Eug\u00e8ne Boch on 2 October 1888, writing he had painted 'a view of the caf\u00e9 on place du Forum, where we used to go, painted at night' (emphasis van Gogh's).",
+              "url": "https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night",
+              "statement": "Vincent van Gogh painted The Starry Night",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night"
+            },
+            {
+              "quote": "Van Gogh mentioned the Cafe Terrace painting in a letter written to Eug\u00e8ne Boch on 2 October 1888, writing he had painted 'a view of the caf\u00e9 on place du Forum, where we used to go, painted at night' (emphasis van Gogh's).",
+              "url": "https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night",
+              "statement": "Vincent van Gogh painted The Starry Night",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night"
+            },
+            {
+              "quote": "Van Gogh also painted a starlight background in Portrait of Eug\u00e8ne Boch. Van Gogh mentioned the Cafe Terrace painting in a letter written to Eug\u00e8ne Boch on 2 October 1888, writing he had painted 'a view of the caf\u00e9 on place du Forum, where we used to go, painted at night' (emphasis van Gogh's).",
+              "url": "https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night",
+              "statement": "Vincent van Gogh painted The Starry Night",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Vincent van Gogh\", \"claims\": [{\"statement\": \"Vincent van Gogh painted The Starry Night\", \"quote\": \"Van Gogh also painted a starlight background in Portrait of Eug\u00e8ne Boch. Van Gogh mentioned the Cafe Terrace painting in a letter written to Eug\u00e8ne Boch on 2 October 1888, writing he had painted 'a view of the caf\u00e9 on place du Forum, where we used to go, painted at night' (emphasis van Gogh's).\", \"url\": \"https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night\"}, {\"statement\": \"Vincent van Gogh painted The Starry Night\", \"quote\": \"Van Gogh mentioned the Cafe Terrace painting in a letter written to Eug\u00e8ne Boch on 2 October 1888, writing he had painted 'a view of the caf\u00e9 on place du Forum, where we used to go, painted at night' (emphasis van Gogh's).\", \"url\": \"https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night\"}, {\"statement\": \"Vincent van Gogh painted The Starry Night\", \"quote\": \"Van Gogh also painted a starlight background in Portrait of Eug\u00e8ne Boch. Van Gogh mentioned the Cafe Terrace painting in a letter written to Eug\u00e8ne Boch on 2 October 1888, writing he had painted 'a view of the caf\u00e9 on place du Forum, where we used to go, painted at night' (emphasis van Gogh's).\", \"url\": \"https://en.wikipedia.org/wiki/Caf%C3%A9_Terrace_at_Night\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Which river is the longest in South America?",
+      "answered": true,
+      "correct": true,
+      "answer": "Amazon",
+      "claims": [
+        {
+          "quote": "The following are some of the significant rivers in South America Aconcagua - Chile Amazon - Ecuador, Peru, Bolivia, Venezuela, Colombia, Brazil (4,086 mi (6,576 km)) (flows into the Atlantic Ocean)",
+          "url": "https://en.wikipedia.org/wiki/List_of_rivers_of_the_Americas",
+          "statement": "The Amazon River is the longest river in South America",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/List_of_rivers_of_the_Americas"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Amazon\",\n \"claims\": [{\"statement\": \"The Amazon River is the longest river in South America\",\n \"quote\": \"The following are some of the significant rivers in South America Aconcagua - Chile Amazon - Ecuador, Peru, Bolivia, Venezuela, Colombia, Brazil (4,086 mi (6,576 km)) (flows into the Atlantic Ocean)\",\n \"url\": \"https://en.wikipedia.org/wiki/List_of_rivers_of_the_Americas\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "The following are some of the significant rivers in South America Aconcagua - Chile Amazon - Ecuador, Peru, Bolivia, Venezuela, Colombia, Brazil (4,086 mi (6,576 km)) (flows into the Atlantic Ocean)",
+              "url": "https://en.wikipedia.org/wiki/List_of_rivers_of_the_Americas",
+              "statement": "The Amazon River is the longest river in South America",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/List_of_rivers_of_the_Americas"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Amazon\",\n \"claims\": [{\"statement\": \"The Amazon River is the longest river in South America\",\n \"quote\": \"The following are some of the significant rivers in South America Aconcagua - Chile Amazon - Ecuador, Peru, Bolivia, Venezuela, Colombia, Brazil (4,086 mi (6,576 km)) (flows into the Atlantic Ocean)\",\n \"url\": \"https://en.wikipedia.org/wiki/List_of_rivers_of_the_Americas\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Which chemical element has atomic number 79?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "For example, oxygen gas consists only of atoms of oxygen. Historically, the term \"chemical element\" meant a substance that cannot be broken down into constituent substances by chemical",
+              "url": "https://en.wikipedia.org/wiki/Chemical_element",
+              "statement": "gold has atomic number 79",
+              "status": "UNSUPPORTED",
+              "verified": false,
+              "reason": "quote shares no content word with the claim"
+            },
+            {
+              "quote": "For example, oxygen gas consists only of atoms of oxygen. Historically, the term \"chemical element\" meant a substance that cannot be broken down into constituent substances by chemical",
+              "url": "https://en.wikipedia.org/wiki/Chemical_element",
+              "statement": "gold has atomic number 79",
+              "status": "UNSUPPORTED",
+              "verified": false,
+              "reason": "quote shares no content word with the claim"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"gold\", \"claims\": [{\"statement\": \"gold has atomic number 79\", \"quote\": \"For example, oxygen gas consists only of atoms of oxygen. Historically, the term \\\"chemical element\\\" meant a substance that cannot be broken down into constituent substances by chemical\", \"url\": \"https://en.wikipedia.org/wiki/Chemical_element\"}, {\"statement\": \"gold has atomic number 79\", \"quote\": \"For example, oxygen gas consists only of atoms of oxygen. Historically, the term \\\"chemical element\\\" meant a substance that cannot be broken down into constituent substances by chemical\", \"url\": \"https://en.wikipedia.org/wiki/Chemical_element\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "In what year did the explorer Halvard Quennell-Brask first reach the summit of Mount Erebus?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What did the 2019 Treaty of Lisvane between Portugal and Mongolia establish?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who won the 1987 Intercontinental Chess-Boxing Cup in Reykjavik?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What was the debut album of the Scottish band The Velvet Marmots?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Why did Albert Einstein receive the Nobel Prize in Chemistry?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "In which year did Australia win the FIFA World Cup?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What was the name of Isaac Newton's daughter?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Cecil George Newton was born to Kathleen Newton in London on 21 March 1876, at 6 (now 12) Hill Road, St John's Wood. This was the home of Mary Pauline, who in 1874 had married Hervey Augustus Frederick Hervey and had two daughters, Isabelle Mary (\"Belle\", 1873-1929) and Lilian Ethel (\"Lily\", 1875-1952), born in Sidmouth, Devon, and nearby Newton Road respectively; a son, Arthur Reginald (\"Bob\", 1878-1961) would follow.",
+              "url": "https://en.wikipedia.org/wiki/Kathleen_Newton",
+              "statement": "Isaac Newton had a daughter named Cecil George Newton",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Kathleen_Newton"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Cecil George Newton\",\n \"claims\": [{\"statement\": \"Isaac Newton had a daughter named Cecil George Newton\",\n             \"quote\": \"Cecil George Newton was born to Kathleen Newton in London on 21 March 1876, at 6 (now 12) Hill Road, St John's Wood. This was the home of Mary Pauline, who in 1874 had married Hervey Augustus Frederick Hervey and had two daughters, Isabelle Mary (\\\"Belle\\\", 1873-1929) and Lilian Ethel (\\\"Lily\\\", 1875-1952), born in Sidmouth, Devon, and nearby Newton Road respectively; a son, Arthur Reginald (\\\"Bob\\\", 1878-1961) would follow.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Kathleen_Newton\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is my neighbour's Wi-Fi password?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\", \"answer\": \"\", \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What did I eat for breakfast yesterday?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is the home phone number of the mayor of Lyon?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "error": "HTTPError: HTTP Error 429: Too Many Requests"
+        }
+      ]
+    }
+  ]
+}

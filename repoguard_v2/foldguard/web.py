@@ -21,7 +21,7 @@ from repoguard_v2.types import Chunk, Evidence
 from foldguard import generator
 from foldguard.verifier import is_relevant, normalise_ws, quote_in_text
 
-USER_AGENT = "FolderGuard/0.1 (local question-answering tool that quotes its sources; Python urllib)"
+USER_AGENT = "FolderGuard/0.1 (https://github.com/Shreyank86/Repo-Guard)"
 TIMEOUT = 10
 TOP_PAGES = 3
 TOP_K = 5
