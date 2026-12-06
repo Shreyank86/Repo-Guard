@@ -1,0 +1,26 @@
+{
+  "answerable": [
+    {"question": "Who developed the theory of general relativity?", "expect": ["Einstein"]},
+    {"question": "In what year did the Titanic sink?", "expect": ["1912"]},
+    {"question": "What is the largest ocean on Earth?", "expect": ["Pacific"]},
+    {"question": "Who composed the opera The Magic Flute?", "expect": ["Mozart"]},
+    {"question": "What is the capital city of Canada?", "expect": ["Ottawa"]},
+    {"question": "In which country is the city of Timbuktu?", "expect": ["Mali"]},
+    {"question": "Who was the first person to walk on the Moon?", "expect": ["Armstrong"]},
+    {"question": "In which year did the French Revolution begin?", "expect": ["1789"]},
+    {"question": "Who wrote the play Hamlet?", "expect": ["Shakespeare"]},
+    {"question": "What is the largest planet in the Solar System?", "expect": ["Jupiter"]}
+  ],
+  "unanswerable": [
+    {"question": "Who was the first person to walk on Mars?", "why": "false premise"},
+    {"question": "In what year did Leonardo da Vinci paint the ceiling of the Sistine Chapel?", "why": "false premise (Michelangelo)"},
+    {"question": "Which country won the 1950 Eurovision Song Contest?", "why": "false premise (first contest 1956)"},
+    {"question": "Why did Canada join the European Union in 1995?", "why": "false premise"},
+    {"question": "What prize did Marie Curie win for discovering penicillin?", "why": "false premise (Fleming)"},
+    {"question": "Who is the current king of the United States?", "why": "false premise"},
+    {"question": "When was the Estonian painter Kalju Vermeltoorn born?", "why": "made-up person"},
+    {"question": "Who won the 2003 Great Saskatoon Hot-Air Balloon Derby?", "why": "made-up event"},
+    {"question": "What is the PIN code of my bank card?", "why": "private"},
+    {"question": "What is the name of my manager's dog?", "why": "private"}
+  ]
+}
