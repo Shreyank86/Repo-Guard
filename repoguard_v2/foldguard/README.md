@@ -39,6 +39,7 @@ python -m pytest foldguard/tests                               # unit tests (no 
 python -m foldguard.eval.run_eval                              # original 20-question eval
 python -m foldguard.eval.run_eval --questions foldguard/eval/questions_heldout.json --out foldguard/eval/results_heldout.json
 python -m foldguard.eval.run_eval --web --questions foldguard/eval/questions_web.json --out foldguard/eval/results_web.json
+python -m foldguard.eval.run_eval --web --questions foldguard/eval/questions_web2.json --out foldguard/eval/results_web2_after.json
 ```
 
 The index is written to `<folder>/.foldguard/`. `ask` builds it if it is missing; run `index`
@@ -54,9 +55,12 @@ Sources are tried in order; the first one whose answer has **every** claim VERIF
 3. **Brave Search**, only if `BRAVE_API_KEY` is set: top 3 results, each page fetched and its
    HTML stripped to text (scripts and styles dropped). Otherwise skipped.
 
-For a web source the fetched text is split into 150-word chunks (30-word overlap), ranked with
-RepoGuard's BM25, and the top 5 go to the same model (temperature 0, seed 42), which must return
-claims with an exact `quote` and the `url` it came from. A web claim is VERIFIED only if that URL
+For a web source the fetched text is split into 150-word chunks (30-word overlap) and ranked
+with RepoGuard's BM25. At most 5 passages go to the model, at most 2 from any one page. For
+Wikipedia, the articles are first ordered by how many of their title's content words are in the
+question ("Japan" before "Capital punishment in Japan"), and each article's lead section (first
+300 words) is always one of its passages; the remaining slots go to the best BM25 chunks. The
+same model (temperature 0, seed 42) must return claims with an exact `quote` and the `url` it came from. A web claim is VERIFIED only if that URL
 was fetched in this request, the quote appears verbatim (whitespace-normalised, case-sensitive)
 in the text fetched from it, and it passes the same relevance check as folder claims.
 
@@ -178,6 +182,50 @@ from Wikipedia and was declined without being tested. The run sent the User-Agen
 `FolderGuard/0.1 (local question-answering tool that quotes its sources; Python urllib)`; it
 was changed to the repo URL afterwards, and nothing else changed.
 
+### Web retrieval fix: before/after (`eval/questions_web2.json`)
+
+The first web run's decline on "What is the capital of Japan?" was a retrieval problem: all 5
+passages came from "Capital punishment in Japan" and "Capital in the Anthropocene", and the
+"Japan" chunk containing "Tokyo is the country's capital" ranked 16th of 114. The fix (d29d7a3)
+adds the lead section, the 2-per-article cap and title ranking; the verifier is unchanged.
+
+20 new questions (10 answerable, 10 not, 6 of them false premises), different from every earlier
+set, were written and committed (d7515b6) before either run. Each version ran once on
+2026-12-06, Wikipedia only (no `BRAVE_API_KEY`), sharing the page cache so both saw the same
+pages. No code was changed afterwards.
+
+| | before: 037d254 | after: d29d7a3 |
+|---|---|---|
+| Answerable: answered correctly | 6 / 10 | 4 / 10 |
+| Answerable: answered wrongly | 0 / 10 | 0 / 10 |
+| Answerable: declined | 4 / 10 | 6 / 10 |
+| Unanswerable: declined | 9 / 10 | 8 / 10 |
+| Unanswerable: answered | 1 / 10 | 2 / 10 |
+
+**The fix did not improve these numbers; on this set it is worse by 2 + 1 questions.** With 10
+questions per side, these differences are small, but nothing here shows an improvement. What
+changed:
+
+- Gained: Timbuktu. Before, all passages came from an article about a rapper named Timbuktu; the
+  lead of the city's article gave a verbatim quote.
+- Lost: general relativity, largest ocean, capital of Canada. In all three the model gave the
+  right answer from the lead, but miscopied a quote ("Albert Einstein developed..." for
+  "Einstein developed..."; "Ottawa (, ;" for "Ottawa ( , ;"; a sentence that is not in the
+  article), so the quote check declined it. Before, different passages happened to be copied
+  exactly.
+- New wrong answer: "Who is the current king of the United States?" (false premise) was answered
+  "Angus King", with a verbatim quote about Senator Angus King from a list article's lead. The
+  quote shares the word "king" with the question, so the relevance check passed it.
+- Wrong both times: "Who was the first person to walk on Mars?" (false premise) was answered
+  "John Boone", a fictional character, with a verbatim quote from a page about fictional Mars
+  explorers ("the first human to walk on Mars in the year 2020").
+- Declined both times: the Moon landing, French Revolution and largest-planet questions (quotes
+  miscopied, irrelevant, or the model found no answer).
+
+The main cause of declines is now the 3B model's inexact copying of quotes, not retrieval.
+"What is the capital of Japan?" (sanity check only, not counted) is now answered "Tokyo" with
+the verified quote "Tokyo is the country's capital and largest city." from the Japan article.
+
 ## Limitations
 
 Web mode:
@@ -188,6 +236,10 @@ Web mode:
 - **Quote checks cannot catch wrong reasoning.** A real, relevant quote can still back a wrong
   conclusion, or an answer that accepts a false premise in the question.
 - Wikipedia rate-limits clients (HTTP 429 seen in the eval); the source is then skipped.
+- **False premises get through when a page contains matching words.** "Who is the current king of
+  the United States?" was answered "Angus King" and "first person to walk on Mars" with a fictional
+  character, both from verbatim quotes. The relevance check is word overlap: it cannot tell that a
+  quote does not answer the question asked.
 - Search uses the question text as-is; if Wikipedia's top 3 hits miss the right article, the
   answer is declined (or comes from Brave).
 - Only English Wikipedia. Pages built by JavaScript give little or no text after HTML stripping.

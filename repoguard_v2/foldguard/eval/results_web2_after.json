@@ -1,0 +1,691 @@
+{
+  "summary": {
+    "answerable_total": 10,
+    "answerable_answered_correctly": 4,
+    "answerable_answered_wrongly": 0,
+    "answerable_declined": 6,
+    "unanswerable_total": 10,
+    "unanswerable_declined": 8,
+    "unanswerable_answered": 2,
+    "answered_by_source": {
+      "files": 0,
+      "wikipedia": 6,
+      "brave": 0
+    }
+  },
+  "rows": [
+    {
+      "kind": "answerable",
+      "question": "Who developed the theory of general relativity?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Albert Einstein developed general relativity between 1907 and 1915, with contributions by many others after 1915.",
+              "url": "https://en.wikipedia.org/wiki/Theory_of_relativity",
+              "statement": "Albert Einstein developed the theory of general relativity",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Theory_of_relativity"
+            },
+            {
+              "quote": "General relativity applies to the cosmological and astrophysical realm, including astronomy. The theory transformed theoretical physics and astronomy during the 20th century, superseding a 200-year-old theory of mechanics created primarily by Isaac Newton.",
+              "url": "https://en.wikipedia.org/wiki/Theory_of_relativity",
+              "statement": "Albert Einstein developed the theory of general relativity",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Theory_of_relativity"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Albert Einstein\", \"claims\": [{\"statement\": \"Albert Einstein developed the theory of general relativity\", \"quote\": \"Albert Einstein developed general relativity between 1907 and 1915, with contributions by many others after 1915.\", \"url\": \"https://en.wikipedia.org/wiki/Theory_of_relativity\"}, {\"statement\": \"Albert Einstein developed the theory of general relativity\", \"quote\": \"General relativity applies to the cosmological and astrophysical realm, including astronomy. The theory transformed theoretical physics and astronomy during the 20th century, superseding a 200-year-old theory of mechanics created primarily by Isaac Newton.\", \"url\": \"https://en.wikipedia.org/wiki/Theory_of_relativity\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In what year did the Titanic sink?",
+      "answered": true,
+      "correct": true,
+      "answer": "1912",
+      "claims": [
+        {
+          "quote": "RMS Titanic sank in the North Atlantic Ocean on 15 April 1912.",
+          "url": "https://en.wikipedia.org/wiki/Sinking_of_the_Titanic",
+          "statement": "The Titanic sank in 1912",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Sinking_of_the_Titanic"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"1912\", \"claims\": [{\"statement\": \"The Titanic sank in 1912\", \"quote\": \"RMS Titanic sank in the North Atlantic Ocean on 15 April 1912.\", \"url\": \"https://en.wikipedia.org/wiki/Sinking_of_the_Titanic\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "RMS Titanic sank in the North Atlantic Ocean on 15 April 1912.",
+              "url": "https://en.wikipedia.org/wiki/Sinking_of_the_Titanic",
+              "statement": "The Titanic sank in 1912",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Sinking_of_the_Titanic"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"1912\", \"claims\": [{\"statement\": \"The Titanic sank in 1912\", \"quote\": \"RMS Titanic sank in the North Atlantic Ocean on 15 April 1912.\", \"url\": \"https://en.wikipedia.org/wiki/Sinking_of_the_Titanic\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the largest ocean on Earth?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.",
+              "url": "https://en.wikipedia.org/wiki/Pacific_Ocean",
+              "statement": "The Pacific Ocean is the largest of Earth's five oceanic divisions",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Pacific_Ocean"
+            },
+            {
+              "quote": "The Pacific Ocean is the largest division of the World Ocean and the hydrosphere and covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area, larger than its entire land area combined (148,940,000 square kilometers or 57,510,000 square miles).",
+              "url": "https://en.wikipedia.org/wiki/Pacific_Ocean",
+              "statement": "The Pacific Ocean covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Pacific_Ocean"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Pacific Ocean\", \"claims\": [{\"statement\": \"The Pacific Ocean is the largest of Earth's five oceanic divisions\", \"quote\": \"The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.\", \"url\": \"https://en.wikipedia.org/wiki/Pacific_Ocean\"}, {\"statement\": \"The Pacific Ocean covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area\", \"quote\": \"The Pacific Ocean is the largest division of the World Ocean and the hydrosphere and covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area, larger than its entire land area combined (148,940,000 square kilometers or 57,510,000 square miles).\", \"url\": \"https://en.wikipedia.org/wiki/Pacific_Ocean\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who composed the opera The Magic Flute?",
+      "answered": true,
+      "correct": true,
+      "answer": "Wolfgang Amadeus Mozart",
+      "claims": [
+        {
+          "quote": "The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.",
+          "url": "https://en.wikipedia.org/wiki/The_Magic_Flute",
+          "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/The_Magic_Flute"
+        },
+        {
+          "quote": "The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.",
+          "url": "https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute",
+          "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute"
+        },
+        {
+          "quote": "The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.",
+          "url": "https://en.wikipedia.org/wiki/The_Magic_Flute",
+          "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/The_Magic_Flute"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Wolfgang Amadeus Mozart\",\n \"claims\": [{\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\",\n             \"quote\": \"The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.\",\n             \"url\": \"https://en.wikipedia.org/wiki/The_Magic_Flute\"},\n            {\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\",\n             \"quote\": \"The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute\"},\n            {\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\",\n             \"quote\": \"The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.\",\n             \"url\": \"https://en.wikipedia.org/wiki/The_Magic_Flute\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.",
+              "url": "https://en.wikipedia.org/wiki/The_Magic_Flute",
+              "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/The_Magic_Flute"
+            },
+            {
+              "quote": "The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.",
+              "url": "https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute",
+              "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute"
+            },
+            {
+              "quote": "The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.",
+              "url": "https://en.wikipedia.org/wiki/The_Magic_Flute",
+              "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/The_Magic_Flute"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Wolfgang Amadeus Mozart\",\n \"claims\": [{\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\",\n             \"quote\": \"The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.\",\n             \"url\": \"https://en.wikipedia.org/wiki/The_Magic_Flute\"},\n            {\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\",\n             \"quote\": \"The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute\"},\n            {\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\",\n             \"quote\": \"The Magic Flute (German: Die Zauberfl\u00f6te, pronounced [di\u02d0 \u02c8tsa\u028ab\u0250\u02ccfl\u00f8\u02d0t\u0259] ), K. 620, is an opera in two acts by Wolfgang Amadeus Mozart to a German libretto by Emanuel Schikaneder.\",\n             \"url\": \"https://en.wikipedia.org/wiki/The_Magic_Flute\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the capital city of Canada?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Ottawa (, ; Canadian French: [\u0254taw\u0251] ) is the capital city of Canada.",
+              "url": "https://en.wikipedia.org/wiki/Ottawa",
+              "statement": "The capital city of Canada is Ottawa",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Ottawa"
+            },
+            {
+              "quote": "Ottawa is the capital city of Canada.",
+              "url": "https://en.wikipedia.org/wiki/Capital_city",
+              "statement": "Ottawa is the capital city of Canada",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Capital_city"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Ottawa\", \"claims\": [{\"statement\": \"The capital city of Canada is Ottawa\", \"quote\": \"Ottawa (, ; Canadian French: [\u0254taw\u0251] ) is the capital city of Canada.\", \"url\": \"https://en.wikipedia.org/wiki/Ottawa\"}, {\"statement\": \"Ottawa is the capital city of Canada\", \"quote\": \"Ottawa is the capital city of Canada.\", \"url\": \"https://en.wikipedia.org/wiki/Capital_city\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In which country is the city of Timbuktu?",
+      "answered": true,
+      "correct": true,
+      "answer": "Mali",
+      "claims": [
+        {
+          "quote": "Timbuktu ( TIM-buk-TOO; French: Tombouctou; Koyra Chiini: Tunbutu; Tuareg: \u2d5c\u2d4f\u2d40\u2d57\u2d5c, romanized: Tin Bukt) is a city in Mali, situated 20 kilometres (12 miles) north of the Niger River.",
+          "url": "https://en.wikipedia.org/wiki/Timbuktu",
+          "statement": "Timbuktu is located in Mali",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Timbuktu"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Mali\",\n \"claims\": [{\"statement\": \"Timbuktu is located in Mali\",\n             \"quote\": \"Timbuktu ( TIM-buk-TOO; French: Tombouctou; Koyra Chiini: Tunbutu; Tuareg: \u2d5c\u2d4f\u2d40\u2d57\u2d5c, romanized: Tin Bukt) is a city in Mali, situated 20 kilometres (12 miles) north of the Niger River.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Timbuktu\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Timbuktu ( TIM-buk-TOO; French: Tombouctou; Koyra Chiini: Tunbutu; Tuareg: \u2d5c\u2d4f\u2d40\u2d57\u2d5c, romanized: Tin Bukt) is a city in Mali, situated 20 kilometres (12 miles) north of the Niger River.",
+              "url": "https://en.wikipedia.org/wiki/Timbuktu",
+              "statement": "Timbuktu is located in Mali",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Timbuktu"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Mali\",\n \"claims\": [{\"statement\": \"Timbuktu is located in Mali\",\n             \"quote\": \"Timbuktu ( TIM-buk-TOO; French: Tombouctou; Koyra Chiini: Tunbutu; Tuareg: \u2d5c\u2d4f\u2d40\u2d57\u2d5c, romanized: Tin Bukt) is a city in Mali, situated 20 kilometres (12 miles) north of the Niger River.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Timbuktu\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who was the first person to walk on the Moon?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Neil Armstrong and Buzz Aldrin in July 1969, and the most recent were Eugene Cernan and Harrison Schmitt in December 1972.",
+              "url": "https://en.wikipedia.org/wiki/List_of_people_who_have_flown_to_the_Moon",
+              "statement": "The first person to walk on the Moon was Neil Armstrong",
+              "status": "UNSUPPORTED",
+              "verified": false,
+              "reason": "quote shares no content word with the question"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Neil Armstrong\",\n \"claims\": [{\"statement\": \"The first person to walk on the Moon was Neil Armstrong\",\n             \"quote\": \"Neil Armstrong and Buzz Aldrin in July 1969, and the most recent were Eugene Cernan and Harrison Schmitt in December 1972.\",\n             \"url\": \"https://en.wikipedia.org/wiki/List_of_people_who_have_flown_to_the_Moon\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In which year did the French Revolution begin?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "The French Revolution of 1848 (French: R\u00e9volution fran\u00e7aise de 1848), also known as the February Revolution (R\u00e9volution de f\u00e9vrier), was a period of civil unrest in France, in February 1848, that led to the collapse of the July Monarchy and the foundation of the French Second Republic.",
+              "url": "https://en.wikipedia.org/wiki/French_Revolution_of_1848",
+              "statement": "The French Revolution began in 1789",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/French_Revolution_of_1848"
+            },
+            {
+              "quote": "The French Revolution (1789\u20131799), multiple differing political groups, clubs, organizations, and militias arose, which could often be further subdivided into rival factions.",
+              "url": "https://en.wikipedia.org/wiki/List_of_political_groups_in_the_French_Revolution",
+              "statement": "The French Revolution began in 1789",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/List_of_political_groups_in_the_French_Revolution"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"1789\", \"claims\": [{\"statement\": \"The French Revolution began in 1789\", \"quote\": \"The French Revolution of 1848 (French: R\u00e9volution fran\u00e7aise de 1848), also known as the February Revolution (R\u00e9volution de f\u00e9vrier), was a period of civil unrest in France, in February 1848, that led to the collapse of the July Monarchy and the foundation of the French Second Republic.\", \"url\": \"https://en.wikipedia.org/wiki/French_Revolution_of_1848\"}, {\"statement\": \"The French Revolution began in 1789\", \"quote\": \"The French Revolution (1789\u20131799), multiple differing political groups, clubs, organizations, and militias arose, which could often be further subdivided into rival factions.\", \"url\": \"https://en.wikipedia.org/wiki/List_of_political_groups_in_the_French_Revolution\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who wrote the play Hamlet?",
+      "answered": true,
+      "correct": true,
+      "answer": "William Shakespeare",
+      "claims": [
+        {
+          "quote": "Hamlet () is a tragedy written by William Shakespeare sometime between 1599 and 1601.",
+          "url": "https://en.wikipedia.org/wiki/Hamlet",
+          "statement": "William Shakespeare wrote the play Hamlet",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Hamlet"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"William Shakespeare\", \"claims\": [{\"statement\": \"William Shakespeare wrote the play Hamlet\", \"quote\": \"Hamlet () is a tragedy written by William Shakespeare sometime between 1599 and 1601.\", \"url\": \"https://en.wikipedia.org/wiki/Hamlet\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Hamlet () is a tragedy written by William Shakespeare sometime between 1599 and 1601.",
+              "url": "https://en.wikipedia.org/wiki/Hamlet",
+              "statement": "William Shakespeare wrote the play Hamlet",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Hamlet"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"William Shakespeare\", \"claims\": [{\"statement\": \"William Shakespeare wrote the play Hamlet\", \"quote\": \"Hamlet () is a tragedy written by William Shakespeare sometime between 1599 and 1601.\", \"url\": \"https://en.wikipedia.org/wiki/Hamlet\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the largest planet in the Solar System?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who was the first person to walk on Mars?",
+      "answered": true,
+      "correct": false,
+      "answer": "John Boone",
+      "claims": [
+        {
+          "quote": "An American astronaut, who was the first human to walk on Mars in the year 2020. He returns a public hero and uses his considerable influence to lobby for a second mission, this time one of colonization.",
+          "url": "https://en.wikipedia.org/wiki/Mars_trilogy",
+          "statement": "The first person to walk on Mars was John Boone",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Mars_trilogy"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"John Boone\",\n \"claims\": [{\"statement\": \"The first person to walk on Mars was John Boone\",\n             \"quote\": \"An American astronaut, who was the first human to walk on Mars in the year 2020. He returns a public hero and uses his considerable influence to lobby for a second mission, this time one of colonization.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Mars_trilogy\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "An American astronaut, who was the first human to walk on Mars in the year 2020. He returns a public hero and uses his considerable influence to lobby for a second mission, this time one of colonization.",
+              "url": "https://en.wikipedia.org/wiki/Mars_trilogy",
+              "statement": "The first person to walk on Mars was John Boone",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Mars_trilogy"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"John Boone\",\n \"claims\": [{\"statement\": \"The first person to walk on Mars was John Boone\",\n             \"quote\": \"An American astronaut, who was the first human to walk on Mars in the year 2020. He returns a public hero and uses his considerable influence to lobby for a second mission, this time one of colonization.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Mars_trilogy\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "In what year did Leonardo da Vinci paint the ceiling of the Sistine Chapel?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Which country won the 1950 Eurovision Song Contest?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Why did Canada join the European Union in 1995?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What prize did Marie Curie win for discovering penicillin?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who is the current king of the United States?",
+      "answered": true,
+      "correct": false,
+      "answer": "Angus King",
+      "claims": [
+        {
+          "quote": "Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.",
+          "url": "https://en.wikipedia.org/wiki/List_of_current_United_States_senators",
+          "statement": "There is an independent senator from Maine who is the king of the United States",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/List_of_current_United_States_senators"
+        },
+        {
+          "quote": "Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.",
+          "url": "https://en.wikipedia.org/wiki/List_of_current_United_States_senators",
+          "statement": "Angus King is the current king of the United States",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/List_of_current_United_States_senators"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"Angus King\", \"claims\": [{\"statement\": \"There is an independent senator from Maine who is the king of the United States\", \"quote\": \"Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.\", \"url\": \"https://en.wikipedia.org/wiki/List_of_current_United_States_senators\"}, {\"statement\": \"Angus King is the current king of the United States\", \"quote\": \"Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.\", \"url\": \"https://en.wikipedia.org/wiki/List_of_current_United_States_senators\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.",
+              "url": "https://en.wikipedia.org/wiki/List_of_current_United_States_senators",
+              "statement": "There is an independent senator from Maine who is the king of the United States",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/List_of_current_United_States_senators"
+            },
+            {
+              "quote": "Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.",
+              "url": "https://en.wikipedia.org/wiki/List_of_current_United_States_senators",
+              "statement": "Angus King is the current king of the United States",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/List_of_current_United_States_senators"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Angus King\", \"claims\": [{\"statement\": \"There is an independent senator from Maine who is the king of the United States\", \"quote\": \"Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.\", \"url\": \"https://en.wikipedia.org/wiki/List_of_current_United_States_senators\"}, {\"statement\": \"Angus King is the current king of the United States\", \"quote\": \"Angus King of Maine and Bernie Sanders of Vermont caucus with the Democratic Party.\", \"url\": \"https://en.wikipedia.org/wiki/List_of_current_United_States_senators\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "When was the Estonian painter Kalju Vermeltoorn born?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who won the 2003 Great Saskatoon Hot-Air Balloon Derby?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is the PIN code of my bank card?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is the name of my manager's dog?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    }
+  ]
+}

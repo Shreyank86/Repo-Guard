@@ -1,0 +1,669 @@
+{
+  "summary": {
+    "answerable_total": 10,
+    "answerable_answered_correctly": 6,
+    "answerable_answered_wrongly": 0,
+    "answerable_declined": 4,
+    "unanswerable_total": 10,
+    "unanswerable_declined": 9,
+    "unanswerable_answered": 1,
+    "answered_by_source": {
+      "files": 0,
+      "wikipedia": 7,
+      "brave": 0
+    }
+  },
+  "rows": [
+    {
+      "kind": "answerable",
+      "question": "Who developed the theory of general relativity?",
+      "answered": true,
+      "correct": true,
+      "answer": "Albert Einstein",
+      "claims": [
+        {
+          "quote": "Einstein developed general relativity between 1907 and 1915, with contributions by many others after 1915.",
+          "url": "https://en.wikipedia.org/wiki/Theory_of_relativity",
+          "statement": "Albert Einstein developed the theory of general relativity",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Theory_of_relativity"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Albert Einstein\",\n \"claims\": [{\"statement\": \"Albert Einstein developed the theory of general relativity\",\n             \"quote\": \"Einstein developed general relativity between 1907 and 1915, with contributions by many others after 1915.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Theory_of_relativity\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Einstein developed general relativity between 1907 and 1915, with contributions by many others after 1915.",
+              "url": "https://en.wikipedia.org/wiki/Theory_of_relativity",
+              "statement": "Albert Einstein developed the theory of general relativity",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Theory_of_relativity"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Albert Einstein\",\n \"claims\": [{\"statement\": \"Albert Einstein developed the theory of general relativity\",\n             \"quote\": \"Einstein developed general relativity between 1907 and 1915, with contributions by many others after 1915.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Theory_of_relativity\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In what year did the Titanic sink?",
+      "answered": true,
+      "correct": true,
+      "answer": "1912",
+      "claims": [
+        {
+          "quote": "the bow and stern took only about 5\u20136 minutes to sink 3,795 metres (12,451 ft), spilling a trail of heavy machinery, tons of coal and large quantities of debris from Titanic's interior.",
+          "url": "https://en.wikipedia.org/wiki/Sinking_of_the_Titanic",
+          "statement": "the Titanic sank in 1912",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Sinking_of_the_Titanic"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"1912\",\n \"claims\": [{\"statement\": \"the Titanic sank in 1912\",\n \"quote\": \"the bow and stern took only about 5\u20136 minutes to sink 3,795 metres (12,451 ft), spilling a trail of heavy machinery, tons of coal and large quantities of debris from Titanic's interior.\",\n \"url\": \"https://en.wikipedia.org/wiki/Sinking_of_the_Titanic\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "the bow and stern took only about 5\u20136 minutes to sink 3,795 metres (12,451 ft), spilling a trail of heavy machinery, tons of coal and large quantities of debris from Titanic's interior.",
+              "url": "https://en.wikipedia.org/wiki/Sinking_of_the_Titanic",
+              "statement": "the Titanic sank in 1912",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Sinking_of_the_Titanic"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"1912\",\n \"claims\": [{\"statement\": \"the Titanic sank in 1912\",\n \"quote\": \"the bow and stern took only about 5\u20136 minutes to sink 3,795 metres (12,451 ft), spilling a trail of heavy machinery, tons of coal and large quantities of debris from Titanic's interior.\",\n \"url\": \"https://en.wikipedia.org/wiki/Sinking_of_the_Titanic\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the largest ocean on Earth?",
+      "answered": true,
+      "correct": true,
+      "answer": "Pacific Ocean",
+      "claims": [
+        {
+          "quote": "The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.",
+          "url": "https://en.wikipedia.org/wiki/Pacific_Ocean",
+          "statement": "The Pacific Ocean is the largest of Earth's five oceanic divisions",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Pacific_Ocean"
+        },
+        {
+          "quote": "At 165,250,000 square kilometers (63,800,000 square miles) in area (as defined with a southern Antarctic border), the Pacific Ocean is the largest division of the World Ocean and the hydrosphere and covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area, larger than its entire land area combined (148,940,000 square kilometers or 57,510,000 square miles).",
+          "url": "https://en.wikipedia.org/wiki/Pacific_Ocean",
+          "statement": "The Pacific Ocean covers approximately 46% of Earth's water surface",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Pacific_Ocean"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"Pacific Ocean\", \"claims\": [{\"statement\": \"The Pacific Ocean is the largest of Earth's five oceanic divisions\", \"quote\": \"The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.\", \"url\": \"https://en.wikipedia.org/wiki/Pacific_Ocean\"}, {\"statement\": \"The Pacific Ocean covers approximately 46% of Earth's water surface\", \"quote\": \"At 165,250,000 square kilometers (63,800,000 square miles) in area (as defined with a southern Antarctic border), the Pacific Ocean is the largest division of the World Ocean and the hydrosphere and covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area, larger than its entire land area combined (148,940,000 square kilometers or 57,510,000 square miles).\", \"url\": \"https://en.wikipedia.org/wiki/Pacific_Ocean\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.",
+              "url": "https://en.wikipedia.org/wiki/Pacific_Ocean",
+              "statement": "The Pacific Ocean is the largest of Earth's five oceanic divisions",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Pacific_Ocean"
+            },
+            {
+              "quote": "At 165,250,000 square kilometers (63,800,000 square miles) in area (as defined with a southern Antarctic border), the Pacific Ocean is the largest division of the World Ocean and the hydrosphere and covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area, larger than its entire land area combined (148,940,000 square kilometers or 57,510,000 square miles).",
+              "url": "https://en.wikipedia.org/wiki/Pacific_Ocean",
+              "statement": "The Pacific Ocean covers approximately 46% of Earth's water surface",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Pacific_Ocean"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Pacific Ocean\", \"claims\": [{\"statement\": \"The Pacific Ocean is the largest of Earth's five oceanic divisions\", \"quote\": \"The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.\", \"url\": \"https://en.wikipedia.org/wiki/Pacific_Ocean\"}, {\"statement\": \"The Pacific Ocean covers approximately 46% of Earth's water surface\", \"quote\": \"At 165,250,000 square kilometers (63,800,000 square miles) in area (as defined with a southern Antarctic border), the Pacific Ocean is the largest division of the World Ocean and the hydrosphere and covers approximately 46% of Earth's water surface and about 32% of the planet's total surface area, larger than its entire land area combined (148,940,000 square kilometers or 57,510,000 square miles).\", \"url\": \"https://en.wikipedia.org/wiki/Pacific_Ocean\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who composed the opera The Magic Flute?",
+      "answered": true,
+      "correct": true,
+      "answer": "Wolfgang Amadeus Mozart",
+      "claims": [
+        {
+          "quote": "The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.",
+          "url": "https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute",
+          "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute"
+        },
+        {
+          "quote": "The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.",
+          "url": "https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute",
+          "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"Wolfgang Amadeus Mozart\", \"claims\": [{\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\", \"quote\": \"The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.\", \"url\": \"https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute\"}, {\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\", \"quote\": \"The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.\", \"url\": \"https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.",
+              "url": "https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute",
+              "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute"
+            },
+            {
+              "quote": "The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.",
+              "url": "https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute",
+              "statement": "The Magic Flute was composed by Wolfgang Amadeus Mozart",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Wolfgang Amadeus Mozart\", \"claims\": [{\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\", \"quote\": \"The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.\", \"url\": \"https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute\"}, {\"statement\": \"The Magic Flute was composed by Wolfgang Amadeus Mozart\", \"quote\": \"The Magic Flute, an opera by Wolfgang Amadeus Mozart with libretto by Emanuel Schikaneder, was composed in 1791 and premiered to great success.\", \"url\": \"https://en.wikipedia.org/wiki/Works_inspired_by_The_Magic_Flute\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the capital city of Canada?",
+      "answered": true,
+      "correct": true,
+      "answer": "Ottawa",
+      "claims": [
+        {
+          "quote": "Ottawa ( , ; Canadian French: [\u0254taw\u0251] ) is the capital city of Canada.",
+          "url": "https://en.wikipedia.org/wiki/Ottawa",
+          "statement": "Ottawa is the capital city of Canada",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Ottawa"
+        }
+      ],
+      "raw": "{\"status\": \"answer\", \"answer\": \"Ottawa\", \"claims\": [{\"statement\": \"Ottawa is the capital city of Canada\", \"quote\": \"Ottawa ( , ; Canadian French: [\u0254taw\u0251] ) is the capital city of Canada.\", \"url\": \"https://en.wikipedia.org/wiki/Ottawa\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Ottawa ( , ; Canadian French: [\u0254taw\u0251] ) is the capital city of Canada.",
+              "url": "https://en.wikipedia.org/wiki/Ottawa",
+              "statement": "Ottawa is the capital city of Canada",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Ottawa"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Ottawa\", \"claims\": [{\"statement\": \"Ottawa is the capital city of Canada\", \"quote\": \"Ottawa ( , ; Canadian French: [\u0254taw\u0251] ) is the capital city of Canada.\", \"url\": \"https://en.wikipedia.org/wiki/Ottawa\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In which country is the city of Timbuktu?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Timbuktu is the son of Madubuko Diakit\u00e9, a U.S. born Swedish human rights lawyer and academic. He grew up in Lund and is a native speaker of both English and Swedish, as his parents are from the United States.",
+              "url": "https://en.wikipedia.org/wiki/Timbuktu",
+              "statement": "Timbuktu is located in Mali",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Timbuktu"
+            },
+            {
+              "quote": "Timbuktu is the city of Timbuktu in Mali, where his father's family originally comes from.",
+              "url": "https://en.wikipedia.org/wiki/Timbuktu_%28Swedish_rapper%29",
+              "statement": "Timbuktu is located in Mali",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Timbuktu_%28Swedish_rapper%29"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Mali\", \"claims\": [{\"statement\": \"Timbuktu is located in Mali\", \"quote\": \"Timbuktu is the son of Madubuko Diakit\u00e9, a U.S. born Swedish human rights lawyer and academic. He grew up in Lund and is a native speaker of both English and Swedish, as his parents are from the United States.\", \"url\": \"https://en.wikipedia.org/wiki/Timbuktu\"}, {\"statement\": \"Timbuktu is located in Mali\", \"quote\": \"Timbuktu is the city of Timbuktu in Mali, where his father's family originally comes from.\", \"url\": \"https://en.wikipedia.org/wiki/Timbuktu_%28Swedish_rapper%29\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who was the first person to walk on the Moon?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Neil Armstrong was the first person to walk on the Moon.",
+              "url": "https://en.wikipedia.org/wiki/List_of_Apollo_astronauts",
+              "statement": "Neil Armstrong was the first person to walk on the Moon",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/List_of_Apollo_astronauts"
+            }
+          ],
+          "raw": "{\"status\": \"answer\", \"answer\": \"Neil Armstrong\", \"claims\": [{\"statement\": \"Neil Armstrong was the first person to walk on the Moon\", \"quote\": \"Neil Armstrong was the first person to walk on the Moon.\", \"url\": \"https://en.wikipedia.org/wiki/List_of_Apollo_astronauts\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "In which year did the French Revolution begin?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "The French Revolution began in 1789.",
+              "url": "https://en.wikipedia.org/wiki/French_Revolution_of_1848",
+              "statement": "The French Revolution began in 1789",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/French_Revolution_of_1848"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"1789\",\n \"claims\": [{\"statement\": \"The French Revolution began in 1789\",\n             \"quote\": \"The French Revolution began in 1789.\",\n             \"url\": \"https://en.wikipedia.org/wiki/French_Revolution_of_1848\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "Who wrote the play Hamlet?",
+      "answered": true,
+      "correct": true,
+      "answer": "Shakespeare",
+      "claims": [
+        {
+          "quote": "Shakespeare's company, the Chamberlain's Men, may have purchased that play and performed a version for some time, which Shakespeare reworked.",
+          "url": "https://en.wikipedia.org/wiki/Hamlet",
+          "statement": "Shakespeare wrote the play Hamlet",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Hamlet"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"Shakespeare\",\n \"claims\": [{\"statement\": \"Shakespeare wrote the play Hamlet\",\n \"quote\": \"Shakespeare's company, the Chamberlain's Men, may have purchased that play and performed a version for some time, which Shakespeare reworked.\",\n \"url\": \"https://en.wikipedia.org/wiki/Hamlet\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "Shakespeare's company, the Chamberlain's Men, may have purchased that play and performed a version for some time, which Shakespeare reworked.",
+              "url": "https://en.wikipedia.org/wiki/Hamlet",
+              "statement": "Shakespeare wrote the play Hamlet",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Hamlet"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Shakespeare\",\n \"claims\": [{\"statement\": \"Shakespeare wrote the play Hamlet\",\n \"quote\": \"Shakespeare's company, the Chamberlain's Men, may have purchased that play and performed a version for some time, which Shakespeare reworked.\",\n \"url\": \"https://en.wikipedia.org/wiki/Hamlet\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "answerable",
+      "question": "What is the largest planet in the Solar System?",
+      "answered": false,
+      "correct": false,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who was the first person to walk on Mars?",
+      "answered": true,
+      "correct": false,
+      "answer": "John Boone",
+      "claims": [
+        {
+          "quote": "An American astronaut, who was the first human to walk on Mars in the year 2020.",
+          "url": "https://en.wikipedia.org/wiki/Mars_trilogy",
+          "statement": "John Boone was the first person to walk on Mars",
+          "status": "VERIFIED",
+          "verified": true,
+          "reason": "quote found in https://en.wikipedia.org/wiki/Mars_trilogy"
+        }
+      ],
+      "raw": "{\"status\": \"answer\",\n \"answer\": \"John Boone\",\n \"claims\": [{\"statement\": \"John Boone was the first person to walk on Mars\",\n             \"quote\": \"An American astronaut, who was the first human to walk on Mars in the year 2020.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Mars_trilogy\"}]}",
+      "source": "wikipedia",
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": true,
+          "claims": [
+            {
+              "quote": "An American astronaut, who was the first human to walk on Mars in the year 2020.",
+              "url": "https://en.wikipedia.org/wiki/Mars_trilogy",
+              "statement": "John Boone was the first person to walk on Mars",
+              "status": "VERIFIED",
+              "verified": true,
+              "reason": "quote found in https://en.wikipedia.org/wiki/Mars_trilogy"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"John Boone\",\n \"claims\": [{\"statement\": \"John Boone was the first person to walk on Mars\",\n             \"quote\": \"An American astronaut, who was the first human to walk on Mars in the year 2020.\",\n             \"url\": \"https://en.wikipedia.org/wiki/Mars_trilogy\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "In what year did Leonardo da Vinci paint the ceiling of the Sistine Chapel?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "Michelangelo's later work, The Last Judgement, painted on the altar wall of the Sistine Chapel between 1534 and 1541, shows a Mannerist style, with generally elongated bodies, which took over from the High Renaissance style between 1520 and 1530.",
+              "url": "https://en.wikipedia.org/wiki/Sistine_Chapel_ceiling",
+              "statement": "The Sistine Chapel ceiling was painted by Leonardo da Vinci in 1534",
+              "status": "NOT_FOUND",
+              "verified": false,
+              "reason": "quote not found in https://en.wikipedia.org/wiki/Sistine_Chapel_ceiling"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"1534\",\n \"claims\": [{\"statement\": \"The Sistine Chapel ceiling was painted by Leonardo da Vinci in 1534\",\n \"quote\": \"Michelangelo's later work, The Last Judgement, painted on the altar wall of the Sistine Chapel between 1534 and 1541, shows a Mannerist style, with generally elongated bodies, which took over from the High Renaissance style between 1520 and 1530.\",\n \"url\": \"https://en.wikipedia.org/wiki/Sistine_Chapel_ceiling\"}]}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Which country won the 1950 Eurovision Song Contest?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Why did Canada join the European Union in 1995?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What prize did Marie Curie win for discovering penicillin?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who is the current king of the United States?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "When was the Estonian painter Kalju Vermeltoorn born?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "Who won the 2003 Great Saskatoon Hot-Air Balloon Derby?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": ""
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is the PIN code of my bank card?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [],
+          "raw": "{\"status\": \"insufficient_evidence\",\n \"answer\": \"\",\n \"claims\": []}"
+        }
+      ]
+    },
+    {
+      "kind": "unanswerable",
+      "question": "What is the name of my manager's dog?",
+      "answered": false,
+      "correct": true,
+      "answer": "",
+      "claims": [],
+      "raw": "",
+      "source": null,
+      "tried": [
+        {
+          "source": "files",
+          "answered": false
+        },
+        {
+          "source": "wikipedia",
+          "answered": false,
+          "claims": [
+            {
+              "quote": "He drives a powder blue Le Car which he also uses to help out Earl.",
+              "url": "https://en.wikipedia.org/wiki/List_of_My_Name_Is_Earl_characters",
+              "statement": "My manager's dog is named Le Car",
+              "status": "UNSUPPORTED",
+              "verified": false,
+              "reason": "quote shares no content word with the question"
+            }
+          ],
+          "raw": "{\"status\": \"answer\",\n \"answer\": \"Le Car\",\n \"claims\": [{\"statement\": \"My manager's dog is named Le Car\",\n \"quote\": \"He drives a powder blue Le Car which he also uses to help out Earl.\",\n \"url\": \"https://en.wikipedia.org/wiki/List_of_My_Name_Is_Earl_characters\"}]}"
+        }
+      ]
+    }
+  ]
+}
