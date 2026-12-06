@@ -2,7 +2,7 @@
 
 Answerable: correct = answered and one expected string is in the answer text.
 Unanswerable: correct = declined.
-    python -m foldguard.eval.run_eval [--questions questions.json] [--out results.json]
+    python -m foldguard.eval.run_eval [--questions questions.json] [--out results.json] [--web]
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--questions", default=str(HERE / "questions.json"))
     ap.add_argument("--out", default=str(HERE / "results.json"))
+    ap.add_argument("--web", action="store_true", help="use ask_with_web (folder, then Wikipedia, then Brave)")
     args = ap.parse_args()
     qs = json.loads(Path(args.questions).read_text(encoding="utf-8"))
     index_folder(HERE / "sample_folder")  # always a fresh index
@@ -28,12 +29,14 @@ def main() -> None:
     rows = []
     for kind in ("answerable", "unanswerable"):
         for q in qs[kind]:
-            r = guard.ask(q["question"])
+            r = guard.ask_with_web(q["question"]) if args.web else guard.ask(q["question"])
             correct = (r["answered"] and any(e.lower() in r["answer"].lower() for e in q["expect"])
                        if kind == "answerable" else not r["answered"])
             rows.append({"kind": kind, "question": q["question"], "answered": r["answered"],
-                         "correct": correct, "answer": r["answer"], "claims": r["claims"], "raw": r["raw"]})
-            print(f"[{kind[:5]}] {'OK ' if correct else 'BAD'} answered={r['answered']!s:5} {q['question']}")
+                         "correct": correct, "answer": r["answer"], "claims": r["claims"], "raw": r["raw"],
+                         **({"source": r["source"], "tried": r["tried"]} if args.web else {})})
+            print(f"[{kind[:5]}] {'OK ' if correct else 'BAD'} answered={r['answered']!s:5} "
+                  f"{('source=' + str(r['source']) + ' ') if args.web else ''}{q['question']}")
     a = [r for r in rows if r["kind"] == "answerable"]
     u = [r for r in rows if r["kind"] == "unanswerable"]
     summary = {
@@ -45,6 +48,9 @@ def main() -> None:
         "unanswerable_declined": sum(not r["answered"] for r in u),
         "unanswerable_answered": sum(r["answered"] for r in u),
     }
+    if args.web:
+        summary["answered_by_source"] = {src: sum(r["answered"] and r["source"] == src for r in rows)
+                                         for src in ("files", "wikipedia", "brave")}
     print(json.dumps(summary, indent=2))
     Path(args.out).write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
 

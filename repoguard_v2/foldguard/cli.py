@@ -1,5 +1,5 @@
 """python -m foldguard.cli index --path <folder>
-python -m foldguard.cli ask --path <folder> --question "..." """
+python -m foldguard.cli ask --path <folder> --question "..." [--web]"""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> None:
     p_ask.add_argument("--path", required=True)
     p_ask.add_argument("--question", required=True)
     p_ask.add_argument("--debug", action="store_true", help="also print every claim's verdict")
+    p_ask.add_argument("--web", action="store_true",
+                       help="if the folder has no verified answer, try Wikipedia, then Brave (needs BRAVE_API_KEY)")
     args = ap.parse_args(argv)
 
     folder = Path(args.path).resolve()
@@ -29,10 +31,11 @@ def main(argv: list[str] | None = None) -> None:
                           "skipped": len(idx.skipped)}, indent=2))
         return
     from foldguard.pipeline import FolderGuard  # noqa: PLC0415
-    result = FolderGuard(folder).ask(args.question)
+    guard = FolderGuard(folder)
+    result = guard.ask_with_web(args.question) if args.web else guard.ask(args.question)
     print(result["text"])
     if args.debug:
-        print(json.dumps(result["claims"], indent=2))
+        print(json.dumps(result["tried"] if args.web else result["claims"], indent=2))
 
 
 if __name__ == "__main__":

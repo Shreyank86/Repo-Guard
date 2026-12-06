@@ -10,6 +10,8 @@ from foldguard import generator, verifier
 from foldguard.index import config, load_or_build
 
 DECLINE = "I couldn't find this in your files."
+WEB_DECLINE = "I couldn't find a verified answer in your files or on the web."
+FILES_LABEL = "From your files"
 TOP_K = 5
 
 
@@ -42,6 +44,27 @@ class FolderGuard:
                     and bool(str(out.get("answer", "")).strip()))
         return {"answered": answered, "text": format_answer(str(out.get("answer", "")), checked) if answered else DECLINE,
                 "answer": str(out.get("answer", "")), "claims": checked, "raw": out.get("raw", "")}
+
+    def ask_with_web(self, question: str) -> dict:
+        """Folder first, then each web source in order; the first source whose claims all verify answers.
+        Adds "source" (files | wikipedia | brave | None) and "tried" ([{source, error?, answered}])."""
+        local = self.ask(question)
+        tried = [{"source": "files", "answered": local["answered"]}]
+        if local["answered"]:
+            return {**local, "text": f"{FILES_LABEL}\n\n{local['text']}", "source": "files", "tried": tried}
+        from foldguard import web  # noqa: PLC0415
+        for name, fetch in web.sources():
+            try:
+                pages = fetch(question)
+            except web.FETCH_ERRORS as exc:  # source unreachable: try the next one
+                tried.append({"source": name, "answered": False, "error": f"{exc.__class__.__name__}: {exc}"})
+                continue
+            r = web.ask_source(question, pages)
+            tried.append({"source": name, "answered": r["answered"], "claims": r["claims"], "raw": r["raw"]})
+            if r["answered"]:
+                return {**r, "text": web.format_web_answer(r["answer"], r["claims"]), "source": name, "tried": tried}
+        return {"answered": False, "text": WEB_DECLINE, "answer": "", "claims": [], "raw": "", "source": None,
+                "tried": tried}
 
 
 def format_answer(answer: str, claims: list[dict]) -> str:
