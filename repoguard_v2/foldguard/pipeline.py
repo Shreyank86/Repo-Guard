@@ -59,7 +59,7 @@ class FolderGuard:
             except web.FETCH_ERRORS as exc:  # source unreachable: try the next one
                 tried.append({"source": name, "answered": False, "error": f"{exc.__class__.__name__}: {exc}"})
                 continue
-            r = web.ask_source(question, pages)
+            r = web.ask_source(question, pages, leads=name == "wikipedia")
             tried.append({"source": name, "answered": r["answered"], "claims": r["claims"], "raw": r["raw"]})
             if r["answered"]:
                 return {**r, "text": web.format_web_answer(r["answer"], r["claims"]), "source": name, "tried": tried}

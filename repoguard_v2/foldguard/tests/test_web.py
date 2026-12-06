@@ -168,3 +168,40 @@ def test_unreachable_wikipedia_moves_on(net, monkeypatch):
 
 def test_web_prompt_asks_for_url():
     assert '"url"' in generator.WEB_SYSTEM and '"file"' not in generator.WEB_SYSTEM
+
+
+def test_title_score_prefers_exact_topic():
+    q = "What is the capital of Japan?"
+    assert web.title_score("Japan", q) > web.title_score("Capital punishment in Japan", q) \
+        > web.title_score("Capital in the Anthropocene", q)
+
+
+def test_wikipedia_pages_sorted_by_title_match(net, monkeypatch):
+    titles = ["Capital punishment in Japan", "Capital in the Anthropocene", "Japan"]
+    monkeypatch.setattr(web, "_api", lambda p: {"query": {"search": [{"title": t} for t in titles]}}
+                        if p.get("list") else {"query": {"pages": [{"extract": f"About {p['titles']}."}]}})
+    urls = list(web.wikipedia_pages("What is the capital of Japan?"))
+    assert urls[0].endswith("/Japan") and urls[1].endswith("/Capital_punishment_in_Japan")
+
+
+def test_lead_always_included_and_at_most_two_chunks_per_article():
+    q = "What is the capital of Japan?"
+    off_topic = "capital Japan " * 40  # every chunk of it scores high on BM25
+    pages = {"https://w/Japan": "Japan is an island country. Tokyo is the country's capital.\n\n== History ==\n"
+                                + "ancient " * 600,
+             "https://w/Capital_punishment_in_Japan": "Capital punishment is legal.\n\n== Methods ==\n" + off_topic * 20}
+    ev = web.select(q, pages, leads=True)
+    files = [e.chunk.file for e in ev]
+    assert "Tokyo is the country's capital." in ev[0].chunk.text and ev[0].chunk.chunk_id.endswith("#lead")
+    assert files.count("https://w/Capital_punishment_in_Japan") <= 2 and files[0] == "https://w/Japan"
+    assert [e.evidence_id for e in ev] == [f"E{i + 1}" for i in range(len(ev))]
+    # a quote from the lead passage still verifies against the full page text
+    claim = {"statement": "Tokyo is the capital of Japan", "quote": "Tokyo is the country's capital.",
+             "url": "https://w/Japan"}
+    assert web.verify(claim, pages, q)[0] == "VERIFIED"
+
+
+def test_without_leads_the_cap_still_applies():
+    pages = {"a": "capital Japan " * 1000, "b": "capital of Japan is Tokyo"}
+    files = [e.chunk.file for e in web.select("capital of Japan", pages)]
+    assert files.count("a") == 2 and "b" in files

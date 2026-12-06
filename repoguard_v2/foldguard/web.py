@@ -11,6 +11,7 @@ import json
 import os
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable
 from html.parser import HTMLParser
 from pathlib import Path
@@ -19,13 +20,15 @@ from repoguard_v2.retrieval.bm25 import BM25
 from repoguard_v2.types import Chunk, Evidence
 
 from foldguard import generator
-from foldguard.verifier import is_relevant, normalise_ws, quote_in_text
+from foldguard.verifier import content_words, is_relevant, normalise_ws, quote_in_text
 
 USER_AGENT = "FolderGuard/0.1 (https://github.com/Shreyank86/Repo-Guard)"
 TIMEOUT = 10
 TOP_PAGES = 3
 TOP_K = 5
 CHUNK_WORDS, CHUNK_OVERLAP = 150, 30
+MAX_PER_PAGE = 2  # chunks per article, lead included
+LEAD_WORDS = 300
 MAX_BYTES = 2_000_000
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 BRAVE_API = "https://api.search.brave.com/res/v1/web/search"
@@ -57,11 +60,19 @@ def _api(params: dict) -> dict:
     return json.loads(http_get(f"{WIKI_API}?{urllib.parse.urlencode({**params, 'format': 'json', 'formatversion': 2})}"))
 
 
+def title_score(title: str, question: str) -> float:
+    """Share of the title's content words that are in the question: "Japan" scores 1.0 for
+    "What is the capital of Japan?", "Capital punishment in Japan" 2/3."""
+    t = content_words(title)
+    return len(t & content_words(question)) / len(t) if t else 0.0
+
+
 def wikipedia_pages(question: str) -> dict[str, str]:
-    """{article URL: plain-text extract} for the top 3 search hits."""
+    """{article URL: plain-text extract} for the top 3 search hits, best title match first."""
     hits = _api({"action": "query", "list": "search", "srsearch": question, "srlimit": TOP_PAGES})
+    hits = hits.get("query", {}).get("search", [])[:TOP_PAGES]
     pages = {}
-    for hit in hits.get("query", {}).get("search", [])[:TOP_PAGES]:
+    for hit in sorted(hits, key=lambda h: -title_score(h["title"], question)):  # stable: ties keep search order
         title = hit["title"]
         # full-page extracts come one title per request
         data = _api({"action": "query", "prop": "extracts", "explaintext": 1, "titles": title})
@@ -148,9 +159,36 @@ def verify(claim: dict, pages: dict[str, str], question: str, answer: str = "") 
     return ("VERIFIED", f"quote found in {url}") if ok else ("UNSUPPORTED", why)
 
 
-def ask_source(question: str, pages: dict[str, str]) -> dict:
+def lead(text: str) -> str:
+    """Opening section of a plain-text Wikipedia extract: everything before the first '== Heading =='."""
+    return text.split("\n==", 1)[0]
+
+
+def select(question: str, pages: dict[str, str], leads: bool = False) -> list[Evidence]:
+    """Up to TOP_K passages, at most MAX_PER_PAGE per page. leads=True (Wikipedia): each article's
+    lead (first LEAD_WORDS words) is always included, and passages keep the pages' order."""
+    picked: list[Evidence] = []
+    body = pages
+    if leads:
+        picked = [Evidence("", Chunk(f"{u}#lead", "web", u, 0, LEAD_WORDS, "text", "text",
+                                     " ".join(lead(t).split()[:LEAD_WORDS])), 0.0) for u, t in pages.items()]
+        body = {u: t[len(lead(t)):] for u, t in pages.items()}
+    per_page = Counter(e.chunk.file for e in picked)
+    for e in rank(question, chunk_pages(body), k=10**6):
+        if len(picked) >= TOP_K:
+            break
+        if per_page[e.chunk.file] < MAX_PER_PAGE:
+            picked.append(e)
+            per_page[e.chunk.file] += 1
+    if leads:
+        order = list(pages)
+        picked.sort(key=lambda e: order.index(e.chunk.file))  # stable: lead first within its article
+    return [Evidence(f"E{n + 1}", e.chunk, e.score) for n, e in enumerate(picked)]
+
+
+def ask_source(question: str, pages: dict[str, str], leads: bool = False) -> dict:
     """Same result shape as FolderGuard.ask, over already-fetched pages."""
-    evidence = rank(question, chunk_pages(pages))
+    evidence = select(question, pages, leads)
     if not evidence:
         return {"answered": False, "answer": "", "claims": [], "raw": ""}
     out = generator.generate(question, evidence, web=True)
