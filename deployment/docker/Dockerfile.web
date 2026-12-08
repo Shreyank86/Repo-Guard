@@ -1,0 +1,17 @@
+FROM node:24-bookworm-slim AS frontend
+WORKDIR /build
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.11-slim
+WORKDIR /app
+COPY repoguard_v2 /app/repoguard_v2
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch && pip install --no-cache-dir -e './repoguard_v2[web]'
+COPY --from=frontend /build/dist /app/frontend/dist
+RUN useradd -m repoguard && mkdir -p repoguard_v2/outputs && chown -R repoguard repoguard_v2/outputs
+USER repoguard
+RUN python repoguard_v2/scripts/prepare_demo_policy.py
+EXPOSE 8000
+CMD ["uvicorn","repoguard_v2.web:app","--host","0.0.0.0","--port","8000"]

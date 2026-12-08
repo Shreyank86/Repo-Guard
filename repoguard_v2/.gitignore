@@ -5,3 +5,5 @@ __pycache__/
 data/repos/
 data/indexes/
 outputs/runs/
+outputs/workspace/
+outputs/demo/

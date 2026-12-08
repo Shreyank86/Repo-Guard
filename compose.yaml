@@ -1,0 +1,16 @@
+services:
+  workspace:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.web
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - repos:/app/repoguard_v2/outputs/workspace
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  repos: {}

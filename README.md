@@ -1,5 +1,7 @@
 # RepoGuard
 
+Run the [research workspace and evaluator demo](repoguard_v2/docs/WORKSPACE.md).
+
 > **Making AI coding assistants more reliable** — RepoGuard combines code intelligence, evidence-based verification, and reinforcement learning to deliver trustworthy, repository-grounded answers.
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)

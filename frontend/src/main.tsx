@@ -1,3 +1,4 @@
+import {ResearchWorkspace} from './ResearchWorkspace'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {HashRouter,Link,NavLink,Navigate,Route,Routes,useLocation,useNavigate,useParams} from 'react-router-dom'
@@ -57,4 +58,8 @@ function App({initial,store}:{initial:Workspace;store?:Awaited<ReturnType<typeof
  {toast&&<div className="toast" role="status">{toast}</div>}</div>
 }
 async function mount(){let initial=initialWorkspace(),store;try{store=await openStore();initial=(await store.read())??initial}catch{/* Browser session can run without IndexedDB. */}createRoot(document.getElementById('root')!).render(<HashRouter><App initial={initial} store={store}/></HashRouter>)}
-void mount()
+if(location.pathname.startsWith('/app/')){
+  createRoot(document.getElementById('root')!).render(<ResearchWorkspace/>)
+}else{
+  void mount()
+}

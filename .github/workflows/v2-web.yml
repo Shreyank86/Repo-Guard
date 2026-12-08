@@ -1,0 +1,21 @@
+name: RepoGuard v2 workspace
+on: [push, pull_request]
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm test && npm run build
+        working-directory: frontend
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - run: pip install -e './repoguard_v2[web,dev]'
+      - run: python repoguard_v2/scripts/prepare_demo_policy.py
+      - run: python -m pytest
+        working-directory: repoguard_v2
+      - run: docker compose build
