@@ -46,12 +46,27 @@ def test_upload_ask_source_and_isolation(client):
         assert res.status_code == 200, res.text
         answer = res.json()
         assert answer["model"].startswith("simulated") and answer["actions"]
+        assert "comparison" in answer and "justification" in answer
+        comp = answer["comparison"]
+        assert comp["without_model"]["level"] == 0
+        assert "status" in comp["with_model"]
+        assert comp["improvement"]["verdict_summary"]
+        assert len(answer["justification"]) >= 3
         for citation in answer["evidence"]:
             file = client.get(base + "/files", params={"path": citation["path"]}).json()
             assert citation["first"] <= len(file["text"].splitlines())
         if policy == "rule_based":
             assert answer["evidence"] and answer["verdicts"]
     assert len(client.get(base + "/history").json()) == len(policies)
+    trap = client.post(
+        base + "/query",
+        json={"question": "Which file defines `pkg.math.nonexistent_fn`?", "policy": "rule_based", "risk": 1},
+    )
+    assert trap.status_code == 200, trap.text
+    trap_json = trap.json()
+    assert trap_json["actions"][-1] == "ABSTAIN"
+    assert trap_json["comparison"]["with_model"]["abstained"] is True
+    assert any("AST pre-check" in line for line in trap_json["justification"])
     with TestClient(web.app, headers={"x-repoguard": "workspace"}) as other:
         other.post("/api/session")
         assert other.get(base + "/history").status_code == 404
@@ -80,4 +95,6 @@ def test_replay_compares_same_held_out_question(client):
     expected = ["Rule-based", "DQN"] if web.checkpoint.is_file() else ["Rule-based"]
     assert [row["name"] for row in result["rows"]] == expected
     assert all(row["actions"] for row in result["rows"])
+    assert "direct_summary" in result
+    assert all("comparison" in row and row["justification"] for row in result["rows"])
     assert client.get(route, params={"risk": -1}).status_code == 422

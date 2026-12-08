@@ -10,6 +10,7 @@ from repoguard_v2.config import load_config, resolve_path
 from repoguard_v2.controller.baselines import make_rule_based
 from repoguard_v2.controller.dqn import DQNAgent
 from repoguard_v2.controller.env import RepoGuardEnv, run_episode
+from repoguard_v2.controller.justify import build_comparison_and_justification, summarize_level
 from repoguard_v2.controller.train import greedy
 from repoguard_v2.pipeline import outcome_tables
 
@@ -43,10 +44,12 @@ def replay_router(checkpoint):
             agent = DQNAgent(env.obs_dim, env.n_actions, cfg)
             agent.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
             policies["DQN"] = greedy(agent)
+        direct_summary = summarize_level(t.levels[0])
         rows = []
         for name, policy in policies.items():
             rec = run_episode(env, policy, t, risk)
             lv = t.levels[rec.answered_level] if rec.answered_level is not None else None
+            comparison, justification = build_comparison_and_justification(t, rec, name, risk)
             rows.append(
                 {
                     "name": name,
@@ -54,8 +57,16 @@ def replay_router(checkpoint):
                     "answer": lv.answer if lv else "Abstained",
                     "outcome": rec.outcome,
                     "verdicts": lv.verdicts if lv else [],
+                    "comparison": comparison,
+                    "justification": justification,
                 }
             )
-        return {"model": MODEL, "direct": t.levels[0].answer, "rows": rows}
+        return {
+            "model": MODEL,
+            "direct": t.levels[0].answer,
+            "direct_summary": direct_summary,
+            "answerable": t.answerable,
+            "rows": rows,
+        }
 
     return router

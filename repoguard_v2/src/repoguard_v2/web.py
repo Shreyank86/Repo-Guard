@@ -29,6 +29,7 @@ from repoguard_v2.config import PROJECT_ROOT, load_config
 from repoguard_v2.controller.baselines import make_rule_based
 from repoguard_v2.controller.dqn import DQNAgent
 from repoguard_v2.controller.env import RepoGuardEnv, run_episode
+from repoguard_v2.controller.justify import build_comparison_and_justification
 from repoguard_v2.controller.outcomes import build_outcome_table
 from repoguard_v2.indexing.index_store import RepoIndex, build_index
 from repoguard_v2.llm.backends import make_generator
@@ -278,6 +279,10 @@ def ask(rid: UUID, body: Ask, root: Path = Depends(owner)):
                 return agent.act(obs, mask, greedy=True)
 
         rec = run_episode(env, policy, table, body.risk)
+    policy_label = "Trained DQN" if body.policy == "dqn" else "Rule-based"
+    comparison, justification = build_comparison_and_justification(
+        table, rec, policy_label, body.risk
+    )
     level = (
         table.levels[rec.answered_level]
         if rec.answered_level is not None and rec.actions[-1] != "ABSTAIN"
@@ -300,6 +305,8 @@ def ask(rid: UUID, body: Ask, root: Path = Depends(owner)):
             {"path": c.file, "first": c.start_line, "last": c.end_line, "snippet": c.text}
             for c in evidence
         ],
+        "comparison": comparison,
+        "justification": justification,
     }
     history = folder / "history"
     history.mkdir(exist_ok=True)
