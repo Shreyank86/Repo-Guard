@@ -1,0 +1,13 @@
+id,package,version,question,reviewer_answerable,reviewer_file,reviewer_lines,reason
+1,packaging,26.3,I'm reading the version string parser. Where does packaging.version.parse start?,,,,
+2,packaging,26.3,Point me to the declaration of the exception for invalid versions.,,,,
+3,packaging,26.3,Can you show me the definition of parse_tag in version.py?,,,,
+4,packaging,26.3,Which definition handles parsing a tag string in tags.py?,,,,
+5,click,8.5.0,Where should I look for the confirmation option decorator?,,,,
+6,click,8.5.0,Which source lines declare Click's open_file helper?,,,,
+7,click,8.5.0,Can you point out the confirmation_option definition inside utils.py?,,,,
+8,click,8.5.0,Where is the decorator that passes the current context defined?,,,,
+9,filelock,4.2.4,Find the base lock class declaration in the package.,,,,
+10,filelock,4.2.4,Where does the implementation declare LockOptions?,,,,
+11,filelock,4.2.4,Can you show me the class definition of BaseFileLock in __init__.py?,,,,
+12,filelock,4.2.4,Where is the lock metaclass declared?,,,,

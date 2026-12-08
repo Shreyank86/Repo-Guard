@@ -48,7 +48,7 @@ class OperationCache:
         return conn
 
     def _init_db(self) -> None:
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS operations (
@@ -87,7 +87,7 @@ class OperationCache:
     ) -> Any | None:
         """Retrieve cached output if available; returns None on cache miss."""
         key = self.compute_key(op_type, repo_id, commit_hash, inputs)
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             cur = conn.cursor()
             cur.execute("SELECT output_json FROM operations WHERE key_hash = ?", (key,))
             row = cur.fetchone()
@@ -113,7 +113,7 @@ class OperationCache:
         output_json = json.dumps(output, sort_keys=True, ensure_ascii=False)
         now = dt.datetime.now(dt.timezone.utc).isoformat()
 
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO operations
@@ -133,14 +133,14 @@ class OperationCache:
     ) -> bool:
         """Check if an operation output is present in the cache."""
         key = self.compute_key(op_type, repo_id, commit_hash, inputs)
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             cur = conn.cursor()
             cur.execute("SELECT 1 FROM operations WHERE key_hash = ?", (key,))
             return cur.fetchone() is not None
 
     def size(self) -> int:
         """Return total count of cached operations."""
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) FROM operations")
             return int(cur.fetchone()[0])
@@ -154,7 +154,7 @@ class OperationCache:
 
     def stats(self) -> dict[str, Any]:
         """Return cache access statistics and counts by operation type."""
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) FROM operations")
             total = cur.fetchone()[0]
@@ -174,7 +174,7 @@ class OperationCache:
 
     def clear(self) -> None:
         """Clear all cached operations."""
-        with self._get_connection() as conn:
+        with contextlib.closing(self._get_connection()) as conn, conn:
             conn.execute("DELETE FROM operations")
             conn.commit()
         self._hits = 0

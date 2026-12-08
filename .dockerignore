@@ -75,3 +75,7 @@ scratch
 *.log
 reports/retrieval/*_cases.jsonl
 experiments/results/phase2
+
+repoguard_v2/outputs
+repoguard_v2/data/repos
+repoguard_v2/data/indexes
