@@ -16,8 +16,10 @@ from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 from threading import Lock
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
+import httpx
 import torch
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -60,6 +62,39 @@ if cognito:
 @lru_cache(maxsize=1)
 def generator():
     return make_generator(cfg)
+
+
+def _web_verify(question: str) -> dict[str, str] | None:
+    """Fetch a concise Wikipedia summary for out-of-repository general questions."""
+    if os.getenv("RG_WEB_LOOKUP", "1" if cfg["llm"]["backend"] == "ollama" else "0") != "1":
+        return None
+    headers = {"User-Agent": "RepoGuard/2.0 (local-research-workspace)"}
+    try:
+        search = httpx.get(
+            "https://en.wikipedia.org/w/api.php",
+            params={"action": "query", "list": "search", "srsearch": question, "format": "json", "srlimit": 1},
+            headers=headers,
+            timeout=4.0,
+        )
+        search.raise_for_status()
+        hits = search.json().get("query", {}).get("search", [])
+        if not hits:
+            return None
+        title = hits[0]["title"]
+        summary = httpx.get(
+            f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}",
+            headers=headers,
+            timeout=4.0,
+        )
+        summary.raise_for_status()
+        data = summary.json()
+        extract = (data.get("extract") or "").strip()
+        if not extract:
+            return None
+        url = data.get("content_urls", {}).get("desktop", {}).get("page", "")
+        return {"title": title, "summary": extract, "url": url}
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
 
 
 def owner(request: Request):
@@ -290,6 +325,11 @@ def ask(rid: UUID, body: Ask, root: Path = Depends(owner)):
     )
     chunks = {c.chunk_id: c for c in idx.chunks}
     evidence = [chunks[k] for k in level.evidence_ids] if level else []
+    web_check = (
+        _web_verify(body.question)
+        if level is None and table.question_feats.get("has_named_symbol", 0.0) < 1.0
+        else None
+    )
     reply = {
         "id": str(uuid4()),
         "created": time.time(),
@@ -307,6 +347,7 @@ def ask(rid: UUID, body: Ask, root: Path = Depends(owner)):
         ],
         "comparison": comparison,
         "justification": justification,
+        "web_check": web_check,
     }
     history = folder / "history"
     history.mkdir(exist_ok=True)

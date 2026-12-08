@@ -16,10 +16,11 @@ type Comparison = {
   with_model: LevelSide;
   improvement: { hallucination_avoided: boolean; refuted_reduced: number; verified_gained: number; verdict_summary: string };
 }
+type WebCheck = { title: string; summary: string; url: string }
 type Answer = {
   id: string; question: string; answer: string; actions: string[]; verdicts: string[];
   evidence: Evidence[]; policy: string; risk: number; model: string; status: string;
-  comparison?: Comparison; justification?: string[];
+  comparison?: Comparison; justification?: string[]; web_check?: WebCheck | null;
 }
 
 function statusPill(status: string) {
@@ -73,9 +74,8 @@ export function ResearchWorkspace() {
     return () => { active = false }
   }, [])
   useEffect(() => {
-    let active = true; setAnswers([])
-    if (id) api<Answer[]>('repositories/' + id + '/history').then(rows => { if (active) setAnswers(rows) }).catch(e => { if (active) setError(e.message) })
-    return () => { active = false }
+    setAnswers([])
+    setQuestion('')
   }, [id])
   async function task(fn: () => Promise<void>) {
     setBusy(true); setError('')
@@ -97,7 +97,7 @@ export function ResearchWorkspace() {
       (c.with_model.status === 'abstained' && (c.without_model.status === 'hallucination' || c.without_model.status === 'unverified'))
   }).length
 
-  return <main className="main"><header className="topbar"><Brand />{health?.cognito && <button onClick={async () => { await fetch('/auth/logout', { method: 'POST', headers: { 'x-repoguard': 'workspace' } }); location.reload() }}>Sign out</button>}<span className="previewbadge">{health?.generator === 'qwen' ? 'Qwen configured' : 'Research workspace'}</span></header>
+  return <main className="main"><header className="topbar"><Brand />{health?.cognito && <button onClick={async () => { await fetch('/auth/logout', { method: 'POST', headers: { 'x-repoguard': 'workspace' } }); location.reload() }}>Sign out</button>}<span className="previewbadge">{health?.generator === 'qwen' ? 'Qwen configured' : health?.generator === 'ollama' ? 'Ollama · qwen2.5:3b' : 'Research workspace'}</span></header>
     <div className="content"><div className="pagehead"><div><div className="kicker"><FolderGit2 size={16} /> RepoGuard v2</div>
       <h1>Repository research workspace</h1><p>Inspect a repository, compare with vs. without RepoGuard, and review per-input justifications.</p></div>
       <button className="btn primary" disabled={busy || !health} onClick={() => picker.current?.click()}><Upload size={16} /> Upload ZIP</button></div>
@@ -109,7 +109,7 @@ export function ResearchWorkspace() {
         })
       }} />
       {error && <p role="alert" className="error">{error}</p>}{busy && <p role="status">Processing request…</p>}
-      {health && <p className="muted">Generator · {health.generator === 'qwen' ? 'Live Qwen' : 'Simulated code model (CPU demo)'}</p>}
+      {health && <p className="muted">Generator · {health.generator === 'qwen' ? 'Live Qwen' : health.generator === 'ollama' ? 'Ollama (local LLM)' : 'Simulated code model (CPU demo)'}</p>}
       <section className="impact-bar">
         <h2><Scale size={17} /> With vs. Without Our Model (Held-Out Qwen Benchmark, n = 90, λ = 1.0)</h2>
         <p>Every new question below compares direct LLM generation (<strong>without RepoGuard</strong>) against our retrieval + AST verification + RL controller (<strong>with RepoGuard</strong>) and explains the decision.</p>
@@ -127,7 +127,7 @@ export function ResearchWorkspace() {
         <form className="panel" onSubmit={e => {
           e.preventDefault(); if (!question.trim()) return; void task(async () => {
             const reply = await api<Answer>('repositories/' + id + '/query', 'POST', JSON.stringify({ question, policy, risk: Number(risk) }))
-            setAnswers(prev => [...prev, reply])
+            setAnswers([reply])
           })
         }}><div className="actions"><label>Controller <select value={policy} onChange={e => setPolicy(e.target.value)}><option disabled={!health?.dqn_available} value="dqn">Trained DQN</option><option value="rule_based">Rule-based</option></select></label>
             <label>Risk penalty λ <select value={risk} onChange={e => setRisk(e.target.value)}>{[0.25, 0.5, 1, 2, 4].map(v => <option key={v}>{v}</option>)}</select></label></div>
@@ -148,6 +148,11 @@ export function ResearchWorkspace() {
           {(a.comparison || a.justification) && <div className="just-box">
             <p>{a.comparison?.improvement.verdict_summary}</p>
             {a.justification && <ul className="just-list">{a.justification.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+          </div>}
+          {a.web_check && <div className="compare-card">
+            <div className="compare-head"><strong>Web Verification (Out-of-Repo General Knowledge)</strong><span className="pill pill-good">Wikipedia</span></div>
+            <p><strong>{a.web_check.title}:</strong> {a.web_check.summary}</p>
+            {a.web_check.url && <small><a href={a.web_check.url} target="_blank" rel="noreferrer">{a.web_check.url}</a></small>}
           </div>}
           <details><summary>Evidence and claim checks</summary><p>{a.actions.includes('VERIFY') ? 'Verification was selected by the policy.' : 'The policy did not select VERIFY. Any verdicts below are diagnostic checks.'}</p>
             {a.verdicts.map((v, i) => <p key={i}>{v}</p>)}{a.evidence.map(item => <Citation key={item.path + item.first + item.last} item={item} open={() => openFile(item.path, item)} />)}</details></article>)}</>}
