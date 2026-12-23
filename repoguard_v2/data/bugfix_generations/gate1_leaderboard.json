@@ -1,0 +1,42 @@
+[
+  {
+    "n": 32,
+    "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct:nf4",
+    "revision": "main",
+    "fixed": 2,
+    "fixed_rate": 0.0625,
+    "wrong_fix": 2,
+    "wrong_fix_hidden_fail": 0,
+    "malformed": 17,
+    "inconclusive": 11,
+    "abstained": 0,
+    "visible_verdicts": {
+      "inconclusive": 28,
+      "fail": 2,
+      "pass": 2
+    },
+    "avg_tokens": 803.2,
+    "elapsed_s": 394.4,
+    "date": "2026-12-23"
+  },
+  {
+    "n": 32,
+    "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct:nf4",
+    "revision": "main",
+    "fixed": 6,
+    "fixed_rate": 0.1875,
+    "wrong_fix": 8,
+    "wrong_fix_hidden_fail": 0,
+    "malformed": 6,
+    "inconclusive": 5,
+    "abstained": 7,
+    "visible_verdicts": {
+      "inconclusive": 18,
+      "pass": 6,
+      "fail": 8
+    },
+    "avg_tokens": 791.5,
+    "elapsed_s": 357.0,
+    "date": "2026-12-23"
+  }
+]
