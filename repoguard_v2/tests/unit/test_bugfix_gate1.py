@@ -81,6 +81,37 @@ def _make_mini_repo(tmp_path: Path) -> Path:
 
 
 def test_parse_fix_proposal_valid_and_malformed():
+    # New bugfix-v2 tagged format (handles triple quotes & backslashes without JSON escaping!)
+    tagged_good = textwrap.dedent(
+        '''
+        STATUS: fix
+        FILE: calc.py
+        FUNCTION: clamp_min
+        CAUSE: Wrong comparison operator
+        ```python
+        def clamp_min(x, lo):
+            """Clamp x below at lo. Escape check: \\n"""
+            return max(x, lo)
+        ```
+        '''
+    ).strip()
+    pt = parse_fix_proposal(tagged_good, 12, 8, "m", "L2")
+    assert pt.format_ok and pt.status == "fix" and pt.file == "calc.py" and pt.function == "clamp_min"
+    assert '"""Clamp x below at lo.' in pt.replacement_code
+
+    tagged_refuse = "STATUS: insufficient_evidence\nCAUSE: Missing traceback."
+    pr = parse_fix_proposal(tagged_refuse, 10, 4, "m", "L2")
+    assert pr.format_ok and pr.status == "insufficient_evidence"
+
+    tagged_no_code = "STATUS: fix\nFILE: calc.py\nFUNCTION: clamp_min\nCAUSE: oops"
+    pnc = parse_fix_proposal(tagged_no_code)
+    assert not pnc.format_ok and pnc.status == "malformed"
+
+    tagged_missing_file = "STATUS: fix\nFUNCTION: clamp_min\nCAUSE: oops\n```python\ndef clamp_min(x, lo):\n    return lo\n```"
+    pmf = parse_fix_proposal(tagged_missing_file)
+    assert not pmf.format_ok and pmf.status == "malformed"
+
+    # Legacy bugfix-v1 JSON format stays readable
     good = json.dumps({
         "status": "fix",
         "file": "calc.py",
