@@ -1,16 +1,24 @@
 """Structured bug-fix prompt, strict parser, deterministic cache, and generator backends.
 
-Output contract (JSON):
-    {
-      "status": "fix" | "insufficient_evidence",
-      "file": "relative/path.py",
-      "function": "func_or_Class.method",
-      "cause": "short explanation of the root cause",
-      "replacement_code": "def func(...):\\n    ..."
-    }
+Output contract (``bugfix-v2`` tagged format — avoids JSON-escaping failures on Python code):
 
-Malformed output is treated strictly as a failure (``status="malformed"``, ``format_ok=False``),
-never silently repaired by guessing.
+    STATUS: fix
+    FILE: relative/path.py
+    FUNCTION: func_or_Class.method
+    CAUSE: concise one-line explanation of the root cause
+    ```python
+    def func_or_method(...):
+        ...
+    ```
+
+For insufficient evidence:
+
+    STATUS: insufficient_evidence
+    CAUSE: why the provided evidence is not enough
+
+Legacy ``bugfix-v1`` JSON outputs are still accepted by ``parse_fix_proposal`` for backwards
+compatibility with saved caches. Malformed output is treated strictly as a failure
+(``status="malformed"``, ``format_ok=False``), never silently repaired by guessing.
 
 Cache keys include: model_id, revision, prompt_version, decoding settings, and evidence hash.
 """
@@ -25,10 +33,12 @@ from typing import Any, Protocol
 
 from repoguard_v2.bugfix.types import BugCase, FixProposal
 
-BUGFIX_PROMPT_VERSION = "bugfix-v1"
+BUGFIX_PROMPT_VERSION = "bugfix-v2"
 REQUIRED_FIX_KEYS = ("file", "function", "cause", "replacement_code")
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_PY_FENCE_RE = re.compile(r"```(?:python|py)?\s*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+_HEADER_RE = re.compile(r"^(STATUS|FILE|FUNCTION|CAUSE)\s*:\s*(.*)$", re.IGNORECASE)
 
 
 def bugfix_cache_key(
@@ -61,19 +71,25 @@ def build_bugfix_messages(
     test_output: str = "",
     user_answer: str = "",
 ) -> list[dict[str, str]]:
-    """Build chat messages for a given evidence level (L0-L3)."""
+    """Build chat messages for a given evidence level (L0-L3) using tagged output format."""
     system = (
-        "You are RepoGuard, a careful Python bug-fixing assistant. "
-        "Respond with ONLY a single valid JSON object matching this exact schema:\n"
-        "{\n"
-        '  "status": "fix" | "insufficient_evidence",\n'
-        '  "file": "<relative path to python file>",\n'
-        '  "function": "<function or Class.method name>",\n'
-        '  "cause": "<concise root cause>",\n'
-        '  "replacement_code": "<complete replacement def/async def block>"\n'
-        "}\n"
-        'If the provided evidence is not enough to identify and fix the bug reliably, set "status": "insufficient_evidence". '
-        "Do not output any prose outside the JSON object."
+        "You are RepoGuard, a careful Python bug-fixing assistant.\n"
+        "Respond using ONLY this exact tagged format (do NOT use JSON):\n\n"
+        "STATUS: fix\n"
+        "FILE: <relative path to python file>\n"
+        "FUNCTION: <exact target function or Class.method name>\n"
+        "CAUSE: <one-line root cause>\n"
+        "```python\n"
+        "<single complete replacement def or async def block>\n"
+        "```\n\n"
+        "Rules:\n"
+        "1. Inside the ```python block, output ONLY the single complete target `def` or `async def` "
+        "(keeping its original name, signature, and any nested helpers inside it). "
+        "Do NOT include top-level `import` statements, class wrappers, tests, or single-line snippets.\n"
+        "2. If the provided evidence is NOT enough to identify and fix the bug reliably, respond ONLY with:\n"
+        "STATUS: insufficient_evidence\n"
+        "CAUSE: <one-line reason>\n"
+        "3. Do not write any prose before or after the format."
     )
     parts = [f"Bug report:\n{bug_report.strip()}"]
     if code_context.strip():
@@ -90,6 +106,77 @@ def build_bugfix_messages(
     ]
 
 
+def _parse_tagged_proposal(
+    text: str,
+    raw_text: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    backend: str,
+    mode: str,
+) -> FixProposal | None:
+    """Parse ``bugfix-v2`` tagged output. Returns None if text does not start with tagged headers."""
+    lines = text.splitlines()
+    headers: dict[str, str] = {}
+    in_fence = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            in_fence = True
+            break
+        m = _HEADER_RE.match(line.strip())
+        if m:
+            key = m.group(1).lower()
+            if key not in headers:
+                headers[key] = m.group(2).strip().strip("`")
+    if "status" not in headers:
+        return None
+
+    status = headers["status"].lower()
+    if status == "insufficient_evidence":
+        return FixProposal(
+            file=headers.get("file", ""),
+            function=headers.get("function", ""),
+            cause=headers.get("cause", ""),
+            replacement_code="",
+            status="insufficient_evidence",
+            raw_text=raw_text,
+            format_ok=True,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            backend=backend,
+            mode=mode,
+        )
+    if status != "fix":
+        return FixProposal("", "", "", "", status="malformed", raw_text=raw_text, format_ok=False,
+                           format_error=f"Unknown STATUS '{status}'", prompt_tokens=prompt_tokens,
+                           completion_tokens=completion_tokens, backend=backend, mode=mode)
+
+    missing_hdr = [k for k in ("file", "function", "cause") if not headers.get(k)]
+    code_match = _PY_FENCE_RE.search(text)
+    code = code_match.group(1).strip("\r\n") if code_match else ""
+    if missing_hdr or not code.strip():
+        missing = list(missing_hdr)
+        if not code.strip():
+            missing.append("python code block")
+        return FixProposal("", "", "", "", status="malformed", raw_text=raw_text, format_ok=False,
+                           format_error=f"Missing or empty required section(s): {', '.join(missing)}",
+                           prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                           backend=backend, mode=mode)
+
+    return FixProposal(
+        file=headers["file"],
+        function=headers["function"],
+        cause=headers["cause"],
+        replacement_code=code + "\n",
+        status="fix",
+        raw_text=raw_text,
+        format_ok=True,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        backend=backend,
+        mode=mode,
+    )
+
+
 def parse_fix_proposal(
     raw_text: str,
     prompt_tokens: int = 0,
@@ -97,21 +184,27 @@ def parse_fix_proposal(
     backend: str = "",
     mode: str = "",
 ) -> FixProposal:
-    """Strictly parse a JSON bug-fix proposal. Malformed output fails explicitly."""
+    """Strictly parse a ``bugfix-v2`` tagged proposal (or legacy ``bugfix-v1`` JSON)."""
     if not raw_text or not raw_text.strip():
         return FixProposal("", "", "", "", status="malformed", raw_text=raw_text, format_ok=False,
                            format_error="Empty model output", prompt_tokens=prompt_tokens,
                            completion_tokens=completion_tokens, backend=backend, mode=mode)
 
     text = raw_text.strip()
+    tagged = _parse_tagged_proposal(text, raw_text, prompt_tokens, completion_tokens, backend, mode)
+    if tagged is not None:
+        return tagged
+
+    # Legacy JSON fallback (for reading bugfix-v1 cached outputs)
     candidate = text
     m = _FENCE_RE.search(text)
     if m:
         candidate = m.group(1)
     elif not text.startswith("{"):
         return FixProposal("", "", "", "", status="malformed", raw_text=raw_text, format_ok=False,
-                           format_error="Output is not a JSON object", prompt_tokens=prompt_tokens,
-                           completion_tokens=completion_tokens, backend=backend, mode=mode)
+                           format_error="Output does not match tagged or JSON format",
+                           prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                           backend=backend, mode=mode)
 
     try:
         data = json.loads(candidate)
@@ -251,22 +344,26 @@ class SimulatedBugFixLLM:
         if bucket < malformed_prob:
             return parse_fix_proposal("Sorry, I think the bug is in that function somewhere.", 180, 30, self.model_id, f"L{level}")
         if level == 0 and bucket < 0.45:
-            raw = json.dumps({"status": "insufficient_evidence", "file": "", "function": "", "cause": "Need code and test output.", "replacement_code": ""})
+            raw = "STATUS: insufficient_evidence\nCAUSE: Need code and test output."
             return parse_fix_proposal(raw, 120, 25, self.model_id, f"L{level}")
         if bucket < fix_prob + malformed_prob:
-            raw = json.dumps({
-                "status": "fix",
-                "file": case.file,
-                "function": case.symbol,
-                "cause": f"[SIMULATED] Reverted mutation ({case.mutation_type}).",
-                "replacement_code": case.original_func_code,
-            })
+            raw = (
+                "STATUS: fix\n"
+                f"FILE: {case.file}\n"
+                f"FUNCTION: {case.symbol}\n"
+                f"CAUSE: [SIMULATED] Reverted mutation ({case.mutation_type}).\n"
+                "```python\n"
+                f"{case.original_func_code}\n"
+                "```"
+            )
             return parse_fix_proposal(raw, 250 + 120 * level, 90, self.model_id, f"L{level}")
-        raw = json.dumps({
-            "status": "fix",
-            "file": case.file,
-            "function": case.symbol,
-            "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
-            "replacement_code": case.mutated_func_code,
-        })
+        raw = (
+            "STATUS: fix\n"
+            f"FILE: {case.file}\n"
+            f"FUNCTION: {case.symbol}\n"
+            "CAUSE: [SIMULATED] Incorrect patch attempt (leaves bug intact).\n"
+            "```python\n"
+            f"{case.mutated_func_code}\n"
+            "```"
+        )
         return parse_fix_proposal(raw, 250 + 120 * level, 90, self.model_id, f"L{level}")
