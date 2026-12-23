@@ -42,7 +42,7 @@ class DQNAgent:
         self.q = mlp(obs_dim, c["hidden"], n_actions)
         self.q_target = mlp(obs_dim, c["hidden"], n_actions)
         self.q_target.load_state_dict(self.q.state_dict())
-        self.opt = torch.optim.Adam(self.q.parameters(), lr=c["lr"])
+        self.opt = torch.optim.Adam(self.q.parameters(), lr=c["lr"], weight_decay=float(c.get("weight_decay", 0.0)))
         self.buffer: deque = deque(maxlen=c["buffer_size"])
         self.batch, self.warmup, self.sync_every = c["batch_size"], c["warmup"], c["target_sync_every"]
         self.double = c["double_dqn"]

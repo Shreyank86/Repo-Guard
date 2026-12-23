@@ -1,0 +1,23 @@
+[
+  {
+    "n": 32,
+    "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct:nf4",
+    "revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+    "fixed": 12,
+    "fixed_rate": 0.375,
+    "wrong_fix": 14,
+    "wrong_fix_hidden_fail": 0,
+    "malformed": 0,
+    "inconclusive": 4,
+    "abstained": 2,
+    "visible_verdicts": {
+      "inconclusive": 6,
+      "pass": 12,
+      "fail": 14
+    },
+    "avg_tokens": 840.9,
+    "prompt_version": "bugfix-v2",
+    "elapsed_s": 302.5,
+    "date": "2026-12-23"
+  }
+]
