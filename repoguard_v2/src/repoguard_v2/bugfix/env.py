@@ -163,8 +163,10 @@ class BugFixEnv:
         rf = self.st.report_feats
         unresolved_sym = rf.get("has_named_symbol", 0.0) >= 0.5 and rf.get("symbol_resolved", 1.0) < 1.0
         no_sym = rf.get("has_named_symbol", 0.0) < 0.5
-        m[SEARCH] = (not self.st.did_search) and (not last)
-        m[INSPECT] = self.st.did_search and (not self.st.did_inspect) and (not last)
+        # Once the user confirmed a SUGGEST target, SEARCH is redundant (code is already grounded).
+        m[SEARCH] = (not self.st.did_search) and (not self._suggest_confirmed) and (not last)
+        # INSPECT expands related context around either SEARCH or confirmed SUGGEST code.
+        m[INSPECT] = (self.st.did_search or self._suggest_confirmed) and (not self.st.did_inspect) and (not last)
         m[RUN_TEST] = (not self.st.did_run_test) and (not last)
         m[ASK] = (not self.st.did_ask) and (not last)
         # SUGGEST is meaningful when a symbol is unresolved OR no symbol was named (possible renamed/described fn)
@@ -244,11 +246,13 @@ class BugFixEnv:
             self.st.did_suggest = True
             found = bool(self.table.suggest_found_match)
             self.st.dialog_feats["suggest_found_match"] = float(found)
-            # Developer confirms the suggestion only if a real candidate was offered above threshold.
-            self._suggest_confirmed = found
-            self.st.dialog_feats["suggest_confirmed"] = float(found)
-            if found:
-                # Re-ground retrieval features cleanly once confirmed (runtime-only!)
+            # Realistic simulated user: confirms ONLY if an offered top-3 candidate is the
+            # intended target function (suggest_matches_target is offline-only, never in obs!).
+            confirmed = bool(found and self.table.suggest_matches_target)
+            self._suggest_confirmed = confirmed
+            self.st.dialog_feats["suggest_confirmed"] = float(confirmed)
+            if confirmed:
+                # Re-ground retrieval features cleanly once the developer confirms the right symbol.
                 self.st.retrieval_feats = {
                     **self.table.search_feats,
                     "evidence_has_symbol": 1.0,
