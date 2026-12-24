@@ -176,6 +176,36 @@ def oracle_best_action(env: BugFixEnv, max_depth: int = 5) -> tuple[float, list[
     return best_val, best_seq
 
 
+def with_verify_safety_gate(
+    policy: BugFixPolicy,
+    strict_min_lambda: float = 0.0,
+) -> BugFixPolicy:
+    """Wrap any controller with a runtime-only ``verify_pass`` safety gate.
+
+    When ``risk_lambda >= strict_min_lambda`` and the policy tries to emit ``ANSWER_FIX``:
+    * if ``VERIFY_FIX`` has not been run yet and is valid, force ``VERIFY_FIX`` first;
+    * if ``VERIFY_FIX`` ran and did not return ``pass``, force ``ABSTAIN`` instead.
+
+    Never reads any hidden test or grading field — strictly runtime verification state!
+    """
+
+    def gated(obs: np.ndarray, mask: np.ndarray, env: BugFixEnv) -> int:
+        action = int(policy(obs, mask, env))
+        lam = env.st.risk_lambda if env.st is not None else 1.0
+        if action == ANSWER_FIX and lam >= strict_min_lambda:
+            did_verify = obs[F["did_verify_fix"]] >= 0.5
+            ver_pass = obs[F["verify_pass"]] >= 0.5
+            if not did_verify:
+                if mask[VERIFY_FIX]:
+                    return VERIFY_FIX
+                return ABSTAIN
+            if not ver_pass:
+                return ABSTAIN
+        return action
+
+    return gated
+
+
 def fit_supervised_mlp_policy(
     train_tables: list[BugFixOutcomeTable],
     val_tables: list[BugFixOutcomeTable],
@@ -183,10 +213,12 @@ def fit_supervised_mlp_policy(
     seed: int = 0,
     epochs: int = 40,
     weight_decay: float = 1e-3,
+    class_weighted: bool = True,
 ) -> BugFixPolicy:
     """Supervised next-action MLP trained on oracle best continuations from TRAIN projects only.
 
-    Uses weight decay and validation-only checkpoint selection to avoid overfitting small datasets.
+    Uses inverse-frequency class weights (so majority ABSTAIN labels don't collapse the model),
+    weight decay, and validation-only checkpoint selection.
     """
     import torch  # noqa: PLC0415
     from torch import nn  # noqa: PLC0415
@@ -200,7 +232,6 @@ def fit_supervised_mlp_policy(
 
     xs: list[np.ndarray] = []
     ys: list[int] = []
-    # Collect representative states along oracle trajectories + one-step deviations on train only
     for t in train_tables:
         for lam in lambdas:
             obs = tr_env.reset(t, lam)
@@ -216,6 +247,16 @@ def fit_supervised_mlp_policy(
 
     x = torch.from_numpy(np.stack(xs)).float()
     y = torch.tensor(ys, dtype=torch.long)
+
+    weights = None
+    if class_weighted:
+        counts = torch.bincount(y, minlength=tr_env.n_actions).float()
+        w = torch.zeros(tr_env.n_actions, dtype=torch.float32)
+        present = counts > 0
+        w[present] = counts[present].sum() / (present.sum().float() * counts[present])
+        # Damp extreme weights so rare actions don't explode gradients
+        weights = torch.clamp(w, min=0.25, max=4.0)
+
     net = mlp(tr_env.obs_dim, cfg["dqn"]["hidden"], tr_env.n_actions)
     opt = torch.optim.Adam(net.parameters(), lr=0.002, weight_decay=weight_decay)
 
@@ -235,7 +276,7 @@ def fit_supervised_mlp_policy(
         for i in range(0, len(x), 64):
             idx = perm[i : i + 64]
             opt.zero_grad()
-            loss = nn.functional.cross_entropy(net(x[idx]), y[idx])
+            loss = nn.functional.cross_entropy(net(x[idx]), y[idx], weight=weights)
             loss.backward()
             opt.step()
         if ep % 5 == 0 or ep == epochs:

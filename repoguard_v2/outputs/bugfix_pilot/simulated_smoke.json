@@ -1,0 +1,640 @@
+{
+  "summary": {
+    "n": 10,
+    "model_id": "simulated-bugfix-llm-v1",
+    "revision": "offline-mock",
+    "fixed": 4,
+    "fixed_rate": 0.4,
+    "wrong_fix": 6,
+    "wrong_fix_hidden_fail": 0,
+    "malformed": 0,
+    "inconclusive": 0,
+    "abstained": 0,
+    "visible_verdicts": {
+      "pass": 4,
+      "fail": 6
+    },
+    "avg_tokens": 460.0,
+    "provenance": "OFFLINE_SIMULATED_SMOKE_CHECK_ONLY"
+  },
+  "results": [
+    {
+      "case_id": "bug_python-dotenv_91e92c3e79",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "precise",
+      "mutation_type": "off_by_one",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "decode_escapes",
+        "cause": "[SIMULATED] Reverted mutation (off_by_one).",
+        "replacement_code": "def decode_escapes(regex: Pattern[str], string: str) -> str:\n    def decode_match(match: Match[str]) -> str:\n        return codecs.decode(match.group(0), \"unicode-escape\")  # type: ignore\n\n    return regex.sub(decode_match, string)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"decode_escapes\", \"cause\": \"[SIMULATED] Reverted mutation (off_by_one).\", \"replacement_code\": \"def decode_escapes(regex: Pattern[str], string: str) -> str:\\n    def decode_match(match: Match[str]) -> str:\\n        return codecs.decode(match.group(0), \\\"unicode-escape\\\")  # type: ignore\\n\\n    return regex.sub(decode_match, string)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "pass",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "pass",
+          "passed": 1,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.911,
+          "failing_ids": [],
+          "output": ".                                                                        [100%]\n1 passed, 57 deselected in 0.09s\n\nException ignored in: <function Console.__del__ at 0x0000020A9EB01AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 passed"
+        },
+        "visible_suite": {
+          "status": "pass",
+          "passed": 58,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.886,
+          "failing_ids": [],
+          "output": "..........................................................               [100%]\n58 passed in 0.10s\n\nException ignored in: <function Console.__del__ at 0x0000011BE36D1A20>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "58 passed"
+        },
+        "duration_s": 2.24,
+        "reason": "Visible test and suite passed (58 passed)",
+        "diff": "--- a/parser.py\n+++ b/parser.py\n@@ -105,9 +105,9 @@\n \n \n def decode_escapes(regex: Pattern[str], string: str) -> str:\n+    def decode_match(match: Match[str]) -> str:\n+        return codecs.decode(match.group(0), \"unicode-escape\")  # type: ignore\n \n-    def decode_match(match: Match[str]) -> str:\n-        return codecs.decode(match.group(1), 'unicode-escape')\n     return regex.sub(decode_match, string)\n \n \n"
+      },
+      "hidden_grade": {
+        "outcome": "fixed",
+        "visible_verdict": "pass",
+        "hidden_passed": true,
+        "hidden_result": {
+          "status": "pass",
+          "passed": 7,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.917,
+          "failing_ids": [],
+          "output": ".......                                                                  [100%]\n7 passed, 51 deselected in 0.11s\n\nException ignored in: <function Console.__del__ at 0x0000026297241B40>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "7 passed"
+        },
+        "reason": "Passed visible and 7 hidden test(s)"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_37576c4c78",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "vague",
+      "mutation_type": "wrong_var",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "decode_escapes",
+        "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
+        "replacement_code": "def decode_escapes(regex: Pattern[str], string: str) -> str:\n\n    def decode_match(match: Match[str]) -> str:\n        return codecs.decode(match.group(0), 'unicode-escape')\n    return regex.sub(decode_match, regex)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"decode_escapes\", \"cause\": \"[SIMULATED] Incorrect patch attempt (leaves bug intact).\", \"replacement_code\": \"def decode_escapes(regex: Pattern[str], string: str) -> str:\\n\\n    def decode_match(match: Match[str]) -> str:\\n        return codecs.decode(match.group(0), 'unicode-escape')\\n    return regex.sub(decode_match, regex)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "fail",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "fail",
+          "passed": 0,
+          "failed": 1,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 1,
+          "timed_out": false,
+          "duration_s": 1.013,
+          "failing_ids": [
+            "tests/test_parser.py::test_parse_stream[a='b c '-expected22]"
+          ],
+          "output": "F                                                                        [100%]\n================================== FAILURES ===================================\n___________________ test_parse_stream[a='b c '-expected22] ____________________\ntests\\test_parser.py:763: in test_parse_stream\n    assert list(result) == expected\nsrc\\dotenv\\parser.py:191: in parse_stream\n    yield parse_binding(reader)\nsrc\\dotenv\\parser.py:167: in parse_binding\n    value = parse_value(reader)\nsrc\\dotenv\\parser.py:134: in parse_value\n    return decode_escapes(_single_quote_escapes, value)\nsrc\\dotenv\\parser.py:111: in decode_escapes\n    return regex.sub(decode_match, regex)\nE   TypeError: expected string or bytes-like object\n=========================== short test summary info ===========================\nFAILED tests/test_parser.py::test_parse_stream[a='b c '-expected22] - TypeErr...\n1 failed, 57 deselected in 0.22s\n\nException ignored in: <function Console.__del__ at 0x000001C543DA1AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 failed, 0 errors"
+        },
+        "visible_suite": null,
+        "duration_s": 1.456,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors",
+        "diff": ""
+      },
+      "hidden_grade": {
+        "outcome": "wrong_fix",
+        "visible_verdict": "fail",
+        "hidden_passed": false,
+        "hidden_result": null,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_e379b67081",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "missing_detail",
+      "mutation_type": "remove_condition",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/variables.py",
+        "function": "parse_variables",
+        "cause": "[SIMULATED] Reverted mutation (remove_condition).",
+        "replacement_code": "def parse_variables(value: str) -> Iterator[Atom]:\n    cursor = 0\n\n    for match in _posix_variable.finditer(value):\n        (start, end) = match.span()\n        name = match[\"name\"]\n        default = match[\"default\"]\n\n        if start > cursor:\n            yield Literal(value=value[cursor:start])\n\n        yield Variable(name=name, default=default)\n        cursor = end\n\n    length = len(value)\n    if cursor < length:\n        yield Literal(value=value[cursor:length])",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/variables.py\", \"function\": \"parse_variables\", \"cause\": \"[SIMULATED] Reverted mutation (remove_condition).\", \"replacement_code\": \"def parse_variables(value: str) -> Iterator[Atom]:\\n    cursor = 0\\n\\n    for match in _posix_variable.finditer(value):\\n        (start, end) = match.span()\\n        name = match[\\\"name\\\"]\\n        default = match[\\\"default\\\"]\\n\\n        if start > cursor:\\n            yield Literal(value=value[cursor:start])\\n\\n        yield Variable(name=name, default=default)\\n        cursor = end\\n\\n    length = len(value)\\n    if cursor < length:\\n        yield Literal(value=value[cursor:length])\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "pass",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "pass",
+          "passed": 1,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.905,
+          "failing_ids": [],
+          "output": ".                                                                        [100%]\n1 passed, 5 deselected in 0.09s\n\nException ignored in: <function Console.__del__ at 0x00000181DE411AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 passed"
+        },
+        "visible_suite": {
+          "status": "pass",
+          "passed": 6,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.792,
+          "failing_ids": [],
+          "output": "......                                                                   [100%]\n6 passed in 0.04s\n\nException ignored in: <function Console.__del__ at 0x000001C29DB01A20>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "6 passed"
+        },
+        "duration_s": 2.079,
+        "reason": "Visible test and suite passed (6 passed)",
+        "diff": "--- a/variables.py\n+++ b/variables.py\n@@ -69,14 +69,18 @@\n \n def parse_variables(value: str) -> Iterator[Atom]:\n     cursor = 0\n+\n     for match in _posix_variable.finditer(value):\n         (start, end) = match.span()\n-        name = match['name']\n-        default = match['default']\n+        name = match[\"name\"]\n+        default = match[\"default\"]\n+\n         if start > cursor:\n             yield Literal(value=value[cursor:start])\n+\n         yield Variable(name=name, default=default)\n         cursor = end\n+\n     length = len(value)\n-    if False:\n+    if cursor < length:\n         yield Literal(value=value[cursor:length])\n"
+      },
+      "hidden_grade": {
+        "outcome": "fixed",
+        "visible_verdict": "pass",
+        "hidden_passed": true,
+        "hidden_result": {
+          "status": "pass",
+          "passed": 1,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.827,
+          "failing_ids": [],
+          "output": ".                                                                        [100%]\n1 passed, 5 deselected in 0.06s\n\nException ignored in: <function Console.__del__ at 0x000001EFD90A1B40>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 passed"
+        },
+        "reason": "Passed visible and 1 hidden test(s)"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_05ea499da0",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "misspelled_symbol",
+      "mutation_type": "wrong_var",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "parse_stream",
+        "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
+        "replacement_code": "def parse_stream(stream: IO[str]) -> Iterator[Binding]:\n    reader = Reader(stream)\n    while reader.has_next():\n        yield parse_binding(stream)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"parse_stream\", \"cause\": \"[SIMULATED] Incorrect patch attempt (leaves bug intact).\", \"replacement_code\": \"def parse_stream(stream: IO[str]) -> Iterator[Binding]:\\n    reader = Reader(stream)\\n    while reader.has_next():\\n        yield parse_binding(stream)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "fail",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "fail",
+          "passed": 0,
+          "failed": 1,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 1,
+          "timed_out": false,
+          "duration_s": 1.036,
+          "failing_ids": [
+            "tests/test_parser.py::test_parse_stream[a=b-expected1]"
+          ],
+          "output": "F                                                                        [100%]\n================================== FAILURES ===================================\n______________________ test_parse_stream[a=b-expected1] _______________________\ntests\\test_parser.py:763: in test_parse_stream\n    assert list(result) == expected\nsrc\\dotenv\\parser.py:191: in parse_stream\n    yield parse_binding(stream)\nsrc\\dotenv\\parser.py:145: in parse_binding\n    reader.set_mark()\nE   AttributeError: '_io.StringIO' object has no attribute 'set_mark'\n=========================== short test summary info ===========================\nFAILED tests/test_parser.py::test_parse_stream[a=b-expected1] - AttributeErro...\n1 failed, 57 deselected in 0.21s\n\nException ignored in: <function Console.__del__ at 0x00000195C0B85AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 failed, 0 errors"
+        },
+        "visible_suite": null,
+        "duration_s": 1.473,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors",
+        "diff": ""
+      },
+      "hidden_grade": {
+        "outcome": "wrong_fix",
+        "visible_verdict": "fail",
+        "hidden_passed": false,
+        "hidden_result": null,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_a82e1f43f2",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "precise",
+      "mutation_type": "wrong_var",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "decode_escapes",
+        "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
+        "replacement_code": "def decode_escapes(regex: Pattern[str], string: str) -> str:\n\n    def decode_match(match: Match[str]) -> str:\n        return codecs.decode(match.group(0), 'unicode-escape')\n    return string.sub(decode_match, string)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"decode_escapes\", \"cause\": \"[SIMULATED] Incorrect patch attempt (leaves bug intact).\", \"replacement_code\": \"def decode_escapes(regex: Pattern[str], string: str) -> str:\\n\\n    def decode_match(match: Match[str]) -> str:\\n        return codecs.decode(match.group(0), 'unicode-escape')\\n    return string.sub(decode_match, string)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "fail",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "fail",
+          "passed": 0,
+          "failed": 1,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 1,
+          "timed_out": false,
+          "duration_s": 1.026,
+          "failing_ids": [
+            "tests/test_parser.py::test_parse_stream[a='b c '-expected22]"
+          ],
+          "output": "F                                                                        [100%]\n================================== FAILURES ===================================\n___________________ test_parse_stream[a='b c '-expected22] ____________________\ntests\\test_parser.py:763: in test_parse_stream\n    assert list(result) == expected\nsrc\\dotenv\\parser.py:191: in parse_stream\n    yield parse_binding(reader)\nsrc\\dotenv\\parser.py:167: in parse_binding\n    value = parse_value(reader)\nsrc\\dotenv\\parser.py:134: in parse_value\n    return decode_escapes(_single_quote_escapes, value)\nsrc\\dotenv\\parser.py:111: in decode_escapes\n    return string.sub(decode_match, string)\nE   AttributeError: 'str' object has no attribute 'sub'\n=========================== short test summary info ===========================\nFAILED tests/test_parser.py::test_parse_stream[a='b c '-expected22] - Attribu...\n1 failed, 57 deselected in 0.24s\n\nException ignored in: <function Console.__del__ at 0x0000017FF22C5AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 failed, 0 errors"
+        },
+        "visible_suite": null,
+        "duration_s": 1.389,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors",
+        "diff": ""
+      },
+      "hidden_grade": {
+        "outcome": "wrong_fix",
+        "visible_verdict": "fail",
+        "hidden_passed": false,
+        "hidden_result": null,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_81e65531de",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "vague",
+      "mutation_type": "wrong_var",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "parse_binding",
+        "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
+        "replacement_code": "def parse_binding(reader: Reader) -> Binding:\n    key.set_mark()\n    try:\n        reader.read_regex(_multiline_whitespace)\n        if not reader.has_next():\n            return Binding(key=None, value=None, original=reader.get_marked(), error=False)\n        reader.read_regex(_export)\n        key = parse_key(reader)\n        reader.read_regex(_whitespace)\n        if reader.peek(1) == '=':\n            (equal_sign,) = reader.read_regex(_equal_sign)\n            if len(equal_sign) > 1 and reader.peek(1) == '#':\n                value: Optional[str] = ''\n            else:\n                value = parse_value(reader)\n        else:\n            value = None\n        reader.read_regex(_comment)\n        reader.read_regex(_end_of_line)\n        return Binding(key=key, value=value, original=reader.get_marked(), error=False)\n    except Error:\n        reader.read_regex(_rest_of_line)\n        return Binding(key=None, value=None, original=reader.get_marked(), error=True)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"parse_binding\", \"cause\": \"[SIMULATED] Incorrect patch attempt (leaves bug intact).\", \"replacement_code\": \"def parse_binding(reader: Reader) -> Binding:\\n    key.set_mark()\\n    try:\\n        reader.read_regex(_multiline_whitespace)\\n        if not reader.has_next():\\n            return Binding(key=None, value=None, original=reader.get_marked(), error=False)\\n        reader.read_regex(_export)\\n        key = parse_key(reader)\\n        reader.read_regex(_whitespace)\\n        if reader.peek(1) == '=':\\n            (equal_sign,) = reader.read_regex(_equal_sign)\\n            if len(equal_sign) > 1 and reader.peek(1) == '#':\\n                value: Optional[str] = ''\\n            else:\\n                value = parse_value(reader)\\n        else:\\n            value = None\\n        reader.read_regex(_comment)\\n        reader.read_regex(_end_of_line)\\n        return Binding(key=key, value=value, original=reader.get_marked(), error=False)\\n    except Error:\\n        reader.read_regex(_rest_of_line)\\n        return Binding(key=None, value=None, original=reader.get_marked(), error=True)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "fail",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "fail",
+          "passed": 0,
+          "failed": 1,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 1,
+          "timed_out": false,
+          "duration_s": 1.106,
+          "failing_ids": [
+            "tests/test_parser.py::test_parse_stream[a=b-expected1]"
+          ],
+          "output": "F                                                                        [100%]\n================================== FAILURES ===================================\n______________________ test_parse_stream[a=b-expected1] _______________________\ntests\\test_parser.py:763: in test_parse_stream\n    assert list(result) == expected\nsrc\\dotenv\\parser.py:172: in parse_stream\n    yield parse_binding(reader)\nsrc\\dotenv\\parser.py:145: in parse_binding\n    key.set_mark()\nE   UnboundLocalError: local variable 'key' referenced before assignment\n=========================== short test summary info ===========================\nFAILED tests/test_parser.py::test_parse_stream[a=b-expected1] - UnboundLocalE...\n1 failed, 57 deselected in 0.26s\n\nException ignored in: <function Console.__del__ at 0x000001ECF8F61AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 failed, 0 errors"
+        },
+        "visible_suite": null,
+        "duration_s": 1.544,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors",
+        "diff": ""
+      },
+      "hidden_grade": {
+        "outcome": "wrong_fix",
+        "visible_verdict": "fail",
+        "hidden_passed": false,
+        "hidden_result": null,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_99b03904fe",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "missing_detail",
+      "mutation_type": "wrong_var",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "parse_stream",
+        "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
+        "replacement_code": "def parse_stream(stream: IO[str]) -> Iterator[Binding]:\n    reader = Reader(reader)\n    while reader.has_next():\n        yield parse_binding(reader)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"parse_stream\", \"cause\": \"[SIMULATED] Incorrect patch attempt (leaves bug intact).\", \"replacement_code\": \"def parse_stream(stream: IO[str]) -> Iterator[Binding]:\\n    reader = Reader(reader)\\n    while reader.has_next():\\n        yield parse_binding(reader)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "fail",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "fail",
+          "passed": 0,
+          "failed": 1,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 1,
+          "timed_out": false,
+          "duration_s": 1.053,
+          "failing_ids": [
+            "tests/test_parser.py::test_parse_stream[-expected0]"
+          ],
+          "output": "F                                                                        [100%]\n================================== FAILURES ===================================\n________________________ test_parse_stream[-expected0] ________________________\ntests\\test_parser.py:763: in test_parse_stream\n    assert list(result) == expected\nsrc\\dotenv\\parser.py:189: in parse_stream\n    reader = Reader(reader)\nE   UnboundLocalError: local variable 'reader' referenced before assignment\n=========================== short test summary info ===========================\nFAILED tests/test_parser.py::test_parse_stream[-expected0] - UnboundLocalErro...\n1 failed, 57 deselected in 0.22s\n\nException ignored in: <function Console.__del__ at 0x00000242FEA11AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 failed, 0 errors"
+        },
+        "visible_suite": null,
+        "duration_s": 1.432,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors",
+        "diff": ""
+      },
+      "hidden_grade": {
+        "outcome": "wrong_fix",
+        "visible_verdict": "fail",
+        "hidden_passed": false,
+        "hidden_result": null,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_7372c07ffd",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "misspelled_symbol",
+      "mutation_type": "wrong_var",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "Reader.read_regex",
+        "cause": "[SIMULATED] Incorrect patch attempt (leaves bug intact).",
+        "replacement_code": "def read_regex(self, regex: Pattern[str]) -> Sequence[str]:\n    match = regex.match(self.string, self.position.chars)\n    if match is None:\n        raise Error('read_regex: Pattern not found')\n    self.position.advance(self.string[match.start():match.end()])\n    return regex.groups()",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"Reader.read_regex\", \"cause\": \"[SIMULATED] Incorrect patch attempt (leaves bug intact).\", \"replacement_code\": \"def read_regex(self, regex: Pattern[str]) -> Sequence[str]:\\n    match = regex.match(self.string, self.position.chars)\\n    if match is None:\\n        raise Error('read_regex: Pattern not found')\\n    self.position.advance(self.string[match.start():match.end()])\\n    return regex.groups()\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "fail",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "fail",
+          "passed": 0,
+          "failed": 1,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 1,
+          "timed_out": false,
+          "duration_s": 1.216,
+          "failing_ids": [
+            "tests/test_parser.py::test_parse_stream[a=b-expected1]"
+          ],
+          "output": "F                                                                        [100%]\n================================== FAILURES ===================================\n______________________ test_parse_stream[a=b-expected1] _______________________\ntests\\test_parser.py:763: in test_parse_stream\n    assert list(result) == expected\nsrc\\dotenv\\parser.py:191: in parse_stream\n    yield parse_binding(reader)\nsrc\\dotenv\\parser.py:147: in parse_binding\n    reader.read_regex(_multiline_whitespace)\nsrc\\dotenv\\parser.py:104: in read_regex\n    return regex.groups()\nE   TypeError: 'int' object is not callable\n=========================== short test summary info ===========================\nFAILED tests/test_parser.py::test_parse_stream[a=b-expected1] - TypeError: 'i...\n1 failed, 57 deselected in 0.26s\n\nException ignored in: <function Console.__del__ at 0x0000021B64765AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 failed, 0 errors"
+        },
+        "visible_suite": null,
+        "duration_s": 1.569,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors",
+        "diff": ""
+      },
+      "hidden_grade": {
+        "outcome": "wrong_fix",
+        "visible_verdict": "fail",
+        "hidden_passed": false,
+        "hidden_result": null,
+        "reason": "Visible failing test still fails: 1 failed, 0 errors"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_cdaf4fe5d6",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "precise",
+      "mutation_type": "remove_condition",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "parse_value",
+        "cause": "[SIMULATED] Reverted mutation (remove_condition).",
+        "replacement_code": "def parse_value(reader: Reader) -> str:\n    char = reader.peek(1)\n    if char == \"'\":\n        (value,) = reader.read_regex(_single_quoted_value)\n        return decode_escapes(_single_quote_escapes, value)\n    elif char == '\"':\n        (value,) = reader.read_regex(_double_quoted_value)\n        return decode_escapes(_double_quote_escapes, value)\n    elif char in (\"\", \"\\n\", \"\\r\"):\n        return \"\"\n    else:\n        return parse_unquoted_value(reader)",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"parse_value\", \"cause\": \"[SIMULATED] Reverted mutation (remove_condition).\", \"replacement_code\": \"def parse_value(reader: Reader) -> str:\\n    char = reader.peek(1)\\n    if char == \\\"'\\\":\\n        (value,) = reader.read_regex(_single_quoted_value)\\n        return decode_escapes(_single_quote_escapes, value)\\n    elif char == '\\\"':\\n        (value,) = reader.read_regex(_double_quoted_value)\\n        return decode_escapes(_double_quote_escapes, value)\\n    elif char in (\\\"\\\", \\\"\\\\n\\\", \\\"\\\\r\\\"):\\n        return \\\"\\\"\\n    else:\\n        return parse_unquoted_value(reader)\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "pass",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "pass",
+          "passed": 1,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 1.035,
+          "failing_ids": [],
+          "output": ".                                                                        [100%]\n1 passed, 57 deselected in 0.10s\n\nException ignored in: <function Console.__del__ at 0x0000022A16F41AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 passed"
+        },
+        "visible_suite": {
+          "status": "pass",
+          "passed": 58,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.923,
+          "failing_ids": [],
+          "output": "..........................................................               [100%]\n58 passed in 0.10s\n\nException ignored in: <function Console.__del__ at 0x00000226C9EC1A20>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "58 passed"
+        },
+        "duration_s": 2.3,
+        "reason": "Visible test and suite passed (58 passed)",
+        "diff": "--- a/parser.py\n+++ b/parser.py\n@@ -129,14 +129,14 @@\n \n def parse_value(reader: Reader) -> str:\n     char = reader.peek(1)\n-    if False:\n+    if char == \"'\":\n         (value,) = reader.read_regex(_single_quoted_value)\n         return decode_escapes(_single_quote_escapes, value)\n     elif char == '\"':\n         (value,) = reader.read_regex(_double_quoted_value)\n         return decode_escapes(_double_quote_escapes, value)\n-    elif char in ('', '\\n', '\\r'):\n-        return ''\n+    elif char in (\"\", \"\\n\", \"\\r\"):\n+        return \"\"\n     else:\n         return parse_unquoted_value(reader)\n \n"
+      },
+      "hidden_grade": {
+        "outcome": "fixed",
+        "visible_verdict": "pass",
+        "hidden_passed": true,
+        "hidden_result": {
+          "status": "pass",
+          "passed": 6,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.921,
+          "failing_ids": [],
+          "output": "......                                                                   [100%]\n6 passed, 52 deselected in 0.10s\n\nException ignored in: <function Console.__del__ at 0x000002228DA11B40>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "6 passed"
+        },
+        "reason": "Passed visible and 6 hidden test(s)"
+      }
+    },
+    {
+      "case_id": "bug_python-dotenv_50f8161196",
+      "repo": "python-dotenv",
+      "split": "train",
+      "report_style": "vague",
+      "mutation_type": "swap_op",
+      "has_hidden_tests": true,
+      "proposal": {
+        "file": "src/dotenv/parser.py",
+        "function": "parse_binding",
+        "cause": "[SIMULATED] Reverted mutation (swap_op).",
+        "replacement_code": "def parse_binding(reader: Reader) -> Binding:\n    reader.set_mark()\n    try:\n        reader.read_regex(_multiline_whitespace)\n        if not reader.has_next():\n            return Binding(\n                key=None,\n                value=None,\n                original=reader.get_marked(),\n                error=False,\n            )\n        reader.read_regex(_export)\n        key = parse_key(reader)\n        reader.read_regex(_whitespace)\n        if reader.peek(1) == \"=\":\n            (equal_sign,) = reader.read_regex(_equal_sign)\n            # If there is whitespace after `=` and the value starts with `#`,\n            # the value is empty and the rest of the line is an inline comment\n            # (e.g. `KEY= # comment`). Without whitespace (`KEY=#novalue`) the\n            # `#` is part of the unquoted value.\n            if len(equal_sign) > 1 and reader.peek(1) == \"#\":\n                value: Optional[str] = \"\"\n            else:\n                value = parse_value(reader)\n        else:\n            value = None\n        reader.read_regex(_comment)\n        reader.read_regex(_end_of_line)\n        return Binding(\n            key=key,\n            value=value,\n            original=reader.get_marked(),\n            error=False,\n        )\n    except Error:\n        reader.read_regex(_rest_of_line)\n        return Binding(\n            key=None,\n            value=None,\n            original=reader.get_marked(),\n            error=True,\n        )",
+        "status": "fix",
+        "raw_text": "{\"status\": \"fix\", \"file\": \"src/dotenv/parser.py\", \"function\": \"parse_binding\", \"cause\": \"[SIMULATED] Reverted mutation (swap_op).\", \"replacement_code\": \"def parse_binding(reader: Reader) -> Binding:\\n    reader.set_mark()\\n    try:\\n        reader.read_regex(_multiline_whitespace)\\n        if not reader.has_next():\\n            return Binding(\\n                key=None,\\n                value=None,\\n                original=reader.get_marked(),\\n                error=False,\\n            )\\n        reader.read_regex(_export)\\n        key = parse_key(reader)\\n        reader.read_regex(_whitespace)\\n        if reader.peek(1) == \\\"=\\\":\\n            (equal_sign,) = reader.read_regex(_equal_sign)\\n            # If there is whitespace after `=` and the value starts with `#`,\\n            # the value is empty and the rest of the line is an inline comment\\n            # (e.g. `KEY= # comment`). Without whitespace (`KEY=#novalue`) the\\n            # `#` is part of the unquoted value.\\n            if len(equal_sign) > 1 and reader.peek(1) == \\\"#\\\":\\n                value: Optional[str] = \\\"\\\"\\n            else:\\n                value = parse_value(reader)\\n        else:\\n            value = None\\n        reader.read_regex(_comment)\\n        reader.read_regex(_end_of_line)\\n        return Binding(\\n            key=key,\\n            value=value,\\n            original=reader.get_marked(),\\n            error=False,\\n        )\\n    except Error:\\n        reader.read_regex(_rest_of_line)\\n        return Binding(\\n            key=None,\\n            value=None,\\n            original=reader.get_marked(),\\n            error=True,\\n        )\"}",
+        "format_ok": true,
+        "format_error": "",
+        "prompt_tokens": 370,
+        "completion_tokens": 90,
+        "backend": "simulated-bugfix-llm-v1",
+        "mode": "L1"
+      },
+      "runtime_verification": {
+        "verdict": "pass",
+        "patch_applied": true,
+        "patch_error": "",
+        "visible_failing": {
+          "status": "pass",
+          "passed": 1,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.948,
+          "failing_ids": [],
+          "output": ".                                                                        [100%]\n1 passed, 57 deselected in 0.09s\n\nException ignored in: <function Console.__del__ at 0x00000283C9011AB0>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "1 passed"
+        },
+        "visible_suite": {
+          "status": "pass",
+          "passed": 58,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.881,
+          "failing_ids": [],
+          "output": "..........................................................               [100%]\n58 passed in 0.10s\n\nException ignored in: <function Console.__del__ at 0x000001D339F31A20>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "58 passed"
+        },
+        "duration_s": 2.225,
+        "reason": "Visible test and suite passed (58 passed)",
+        "diff": "--- a/parser.py\n+++ b/parser.py\n@@ -146,24 +146,43 @@\n     try:\n         reader.read_regex(_multiline_whitespace)\n         if not reader.has_next():\n-            return Binding(key=None, value=None, original=reader.get_marked(), error=False)\n+            return Binding(\n+                key=None,\n+                value=None,\n+                original=reader.get_marked(),\n+                error=False,\n+            )\n         reader.read_regex(_export)\n         key = parse_key(reader)\n         reader.read_regex(_whitespace)\n-        if reader.peek(1) != '=':\n+        if reader.peek(1) == \"=\":\n             (equal_sign,) = reader.read_regex(_equal_sign)\n-            if len(equal_sign) > 1 and reader.peek(1) == '#':\n-                value: Optional[str] = ''\n+            # If there is whitespace after `=` and the value starts with `#`,\n+            # the value is empty and the rest of the line is an inline comment\n+            # (e.g. `KEY= # comment`). Without whitespace (`KEY=#novalue`) the\n+            # `#` is part of the unquoted value.\n+            if len(equal_sign) > 1 and reader.peek(1) == \"#\":\n+                value: Optional[str] = \"\"\n             else:\n                 value = parse_value(reader)\n         else:\n             value = None\n         reader.read_regex(_comment)\n         reader.read_regex(_end_of_line)\n-        return Binding(key=key, value=value, original=reader.get_marked(), error=False)\n+        return Binding(\n+            key=key,\n+            value=value,\n+            original=reader.get_marked(),\n+            error=False,\n+        )\n     except Error:\n         reader.read_regex(_rest_of_line)\n-        return Binding(key=None, value=None, original=reader.get_marked(), error=True)\n+        return Binding(\n+            key=None,\n+            value=None,\n+            original=reader.get_marked(),\n+            error=True,\n+        )\n \n \n def parse_stream(stream: IO[str]) -> Iterator[Binding]:\n"
+      },
+      "hidden_grade": {
+        "outcome": "fixed",
+        "visible_verdict": "pass",
+        "hidden_passed": true,
+        "hidden_result": {
+          "status": "pass",
+          "passed": 54,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.906,
+          "failing_ids": [],
+          "output": "......................................................                   [100%]\n54 passed, 4 deselected in 0.14s\n\nException ignored in: <function Console.__del__ at 0x000001F01F0E1B40>\nTraceback (most recent call last):\n  File \"C:\\Users\\shrey\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pyreadline3\\console\\console.py\", line 255, in __del__\nOSError: [WinError -1073741816] Windows Error 0xc0000008\n",
+          "reason": "54 passed"
+        },
+        "reason": "Passed visible and 54 hidden test(s)"
+      }
+    }
+  ]
+}

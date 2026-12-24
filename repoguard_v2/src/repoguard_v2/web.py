@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from repoguard_v2.bugfix.api import build_v3_router
 from repoguard_v2.config import PROJECT_ROOT, load_config
 from repoguard_v2.controller.baselines import make_rule_based
 from repoguard_v2.controller.dqn import DQNAgent
@@ -49,6 +50,7 @@ cfg = load_config(
 )
 
 app.include_router(replay_router(checkpoint))
+app.include_router(build_v3_router())
 model_lock = Lock()
 cognito = bool(os.getenv("RG_COGNITO_ISSUER"))
 if cognito:
