@@ -202,8 +202,13 @@ class BugFixService:
 
     def _load_demo_assets(self) -> None:
         cases_path = self.data_dir / "dataset" / "cases.jsonl"
-        outcomes_path = self.data_dir / "real_outcomes_bugfix-v2_qwen7b.jsonl"
-        gen_path = self.data_dir / "gen_step4_bugfix-v2_qwen7b.jsonl"
+        outcomes_path = self.data_dir / "real_outcomes_exact_bugfix-v2_qwen7b.jsonl"
+        self._replay_exact = outcomes_path.is_file()
+        if not self._replay_exact:
+            outcomes_path = self.data_dir / "real_outcomes_bugfix-v2_qwen7b.jsonl"
+        gen_path = self.data_dir / "gen_exact_bugfix-v2_qwen7b.jsonl"
+        if not gen_path.is_file():
+            gen_path = self.data_dir / "gen_step4_bugfix-v2_qwen7b.jsonl"
         if cases_path.is_file():
             for c in load_cases(cases_path):
                 # Keep first occurrence on rare duplicate hash (consistent with Gate 3 dedup)
@@ -217,7 +222,7 @@ class BugFixService:
                     continue
                 rec = json.loads(line)
                 cid = rec["case_id"]
-                lvl = int(rec["level"])
+                lvl = rec.get("slot_key") if "slot_key" in rec else int(rec["level"])
                 self._gen_cache.setdefault((cid, lvl), FixProposal.from_json(rec["proposal"]))
 
         ckpt_path = self.demo_dir / "bugfix_dqn.pt"
@@ -239,6 +244,7 @@ class BugFixService:
             },
             "demo_cases_count": len(held_out),
             "total_cached_cases": len(self._tables),
+            "replay_mode": "exact" if getattr(self, "_replay_exact", False) else "legacy_incomplete",
             "dqn_checkpoint_loaded": self._dqn_agent is not None,
             "dqn_meta": {
                 k: v for k, v in (self._dqn_meta or {}).items() if k != "cfg"
@@ -284,20 +290,22 @@ class BugFixService:
         raise ValueError(f"Unknown policy '{policy_name}'. Use dqn, rule_based, or search_test_verify.")
 
     def _proposal_for_slot(self, case_id: str, slot_key: str) -> FixProposal | None:
-        slot_to_level = {
-            "L0": 0,
-            "L1_search": 1,
-            "L2_search_test": 2,
-            "L3_full": 3,
-            "L1_suggest": 4,
-            "L2_suggest_test": 5,
+        """Return ONLY the exact proposal generated for ``slot_key`` — never a richer fallback."""
+        exact = self._gen_cache.get((case_id, slot_key))
+        if exact is not None:
+            return exact
+        # Support reading legacy integer-level cache only if exact slot matches its exact legacy definition
+        legacy_exact_map = {
+            "c=none|i=0|t=0|a=0": 0,
+            "c=search|i=0|t=0|a=0": 1,
+            "c=search|i=0|t=1|a=0": 2,
+            "c=search|i=1|t=1|a=1": 3,
+            "c=suggest|i=0|t=0|a=0": 4,
+            "c=suggest|i=0|t=1|a=0": 5,
         }
-        lvl = slot_to_level.get(slot_key)
-        if lvl is not None and (case_id, lvl) in self._gen_cache:
-            return self._gen_cache[(case_id, lvl)]
-        for fb in (3, 2, 1, 0):
-            if (case_id, fb) in self._gen_cache:
-                return self._gen_cache[(case_id, fb)]
+        lvl = legacy_exact_map.get(slot_key)
+        if lvl is not None:
+            return self._gen_cache.get((case_id, lvl))
         return None
 
     def start_demo_session(

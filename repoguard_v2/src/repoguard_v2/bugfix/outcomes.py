@@ -1,28 +1,32 @@
-"""Saved outcome tables for bug-fixing RL episodes (generate once, train many).
+"""Exact saved-outcome tables for bug-fixing RL episodes (ZERO fallback substitution).
 
-Every reachable evidence signature ``(code_mode, has_test, has_user)`` stores:
-* the runtime-only features visible after ``VERIFY_FIX`` (patch_applied, verify_pass/fail/inc,
-  draft_abstained, draft_malformed, tokens) — NEVER hidden test outcomes;
-* the offline grading outcome used ONLY for reward and evaluation (``fixed``, ``wrong_fix``,
-  ``wrong_fix_hidden_fail``, ``inconclusive``, ``malformed``, ``abstain_false``, ``abstain_correct``).
+STRICT REPLAY GUARANTEE:
+Every reachable evidence combination ``(code_src, has_inspect, has_test, has_ask)`` maps
+deterministically to ONE exact canonical key:
 
-Canonical evidence keys (compact so Colab generation stays ~4 levels/case):
-* ``"L0"``           bug report only (no code, no test, no user answer)
-* ``"search"``       real hybrid-retrieved code (NO oracle!)
-* ``"inspect"``      retrieved code + structural neighborhood (callers/callees/enclosing class)
-* ``"suggest"``      did-you-mean confirmed candidate code (when report had a typo/missing match)
-* ``"test"``         current code + real failing test output
-* ``"ask"``          current code + developer clarification (plus test if also gathered)
-* ``"full"``         best retrieved/confirmed code + test output + developer clarification
+    c={none|search|suggest}|i={0|1}|t={0|1}|a={0|1}
 
-Wait — to keep Colab strictly around 4 generations per case while faithfully supporting
-every action sequence, ``resolve_outcome_key(has_code, has_inspect, has_test, has_ask, has_suggest)``
-maps any runtime state to the exact precomputed outcome slot that matches the evidence gathered!
+where:
+* ``c=none``    no code gathered (neither SEARCH nor confirmed SUGGEST)
+* ``c=search``  real hybrid-retrieved code (NO oracle!)
+* ``c=suggest`` developer-confirmed intended symbol code (only when SUGGEST matched target)
+* ``i=1``       structural neighbourhood (callers/callees/enclosing class) gathered via INSPECT
+* ``t=1``       real failing test output gathered via RUN_TEST
+* ``a=1``       developer clarification gathered via ASK
+
+``BugFixOutcomeTable.get_slot(...)`` NEVER falls back to a richer or different slot.
+If the exact slot is missing, it raises ``KeyError`` loudly.
+
+Leakage separation:
+* ``suggest_matches_target`` and ``suggest_confirmed_qualname`` are OFFLINE simulation fields
+  used ONLY to model whether the simulated developer confirms or rejects a suggestion.
+  They NEVER enter ``BugFixState`` or the controller's observation vector.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,9 +39,78 @@ from repoguard_v2.indexing.index_store import RepoIndex
 from repoguard_v2.retrieval.hybrid import HybridRetriever, inspect_expand
 
 
+def format_slot_key(code_src: str, has_inspect: bool, has_test: bool, has_ask: bool) -> str:
+    if code_src not in ("none", "search", "suggest"):
+        raise ValueError(f"Invalid code_src: {code_src}")
+    if code_src == "none" and has_inspect:
+        raise ValueError("Cannot have has_inspect=True when code_src='none'")
+    return f"c={code_src}|i={int(has_inspect)}|t={int(has_test)}|a={int(has_ask)}"
+
+
+def parse_slot_key(key: str) -> tuple[str, bool, bool, bool]:
+    parts = dict(item.split("=", 1) for item in key.split("|"))
+    return parts["c"], parts["i"] == "1", parts["t"] == "1", parts["a"] == "1"
+
+
+def all_exact_slot_keys(include_suggest: bool = False) -> list[str]:
+    """Return every exact canonical evidence slot key reachable by BugFixEnv."""
+    keys: list[str] = []
+    # c=none (no code, so i is always 0)
+    for t in (False, True):
+        for a in (False, True):
+            keys.append(format_slot_key("none", False, t, a))
+    # c=search
+    for i in (False, True):
+        for t in (False, True):
+            for a in (False, True):
+                keys.append(format_slot_key("search", i, t, a))
+    # c=suggest (only reachable when simulated developer confirms the intended target)
+    if include_suggest:
+        for i in (False, True):
+            for t in (False, True):
+                for a in (False, True):
+                    keys.append(format_slot_key("suggest", i, t, a))
+    return keys
+
+
+def resolve_slot_key(
+    did_search: bool,
+    did_inspect: bool,
+    did_run_test: bool,
+    did_ask: bool,
+    did_suggest_confirmed: bool,
+) -> str:
+    """Map exact gathered runtime evidence flags to the ONE exact canonical slot key."""
+    if did_suggest_confirmed:
+        code_src = "suggest"
+    elif did_search:
+        code_src = "search"
+    else:
+        code_src = "none"
+    has_inspect = bool(did_inspect and code_src != "none")
+    return format_slot_key(code_src, has_inspect, bool(did_run_test), bool(did_ask))
+
+
+def match_suggested_candidate(
+    candidates: list[dict[str, Any]],
+    target_file: str,
+    target_symbol: str,
+) -> dict[str, Any] | None:
+    """Return the candidate matching the intended (file, symbol), or None if no candidate matches."""
+    target_norm = target_file.replace("\\", "/")
+    target_short = target_symbol.split(".")[-1]
+    for c in candidates[:3]:
+        c_file = str(c.get("file", "")).replace("\\", "/")
+        c_name = str(c.get("name", "") or str(c.get("qualname", "")).split(".")[-1])
+        c_qual = str(c.get("qualname", ""))
+        if c_file == target_norm and (c_name == target_short or c_qual.endswith("." + target_symbol) or c_qual == target_symbol):
+            return c
+    return None
+
+
 @dataclass
 class FixOutcomeSlot:
-    """Recorded runtime + graded outcome for one evidence combination."""
+    """Recorded runtime + graded outcome for one exact evidence combination."""
 
     slot_key: str
     tokens: int
@@ -76,12 +149,14 @@ class BugFixOutcomeTable:
     suggest_candidates: list[dict[str, Any]]
     ask_gave_new_info: bool
     retrieved_hit_target: bool  # eval-only diagnostic; NEVER exposed to controller state!
+    # OFFLINE simulation fields (never exposed to controller observation vector!):
+    suggest_matches_target: bool = False
+    suggest_confirmed_qualname: str = ""
     slots: dict[str, FixOutcomeSlot] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
-        d = asdict(self)
-        return d
+        return asdict(self)
 
     @staticmethod
     def from_json(d: dict[str, Any]) -> "BugFixOutcomeTable":
@@ -100,6 +175,8 @@ class BugFixOutcomeTable:
             suggest_candidates=d.get("suggest_candidates", []),
             ask_gave_new_info=bool(d.get("ask_gave_new_info", False)),
             retrieved_hit_target=bool(d.get("retrieved_hit_target", False)),
+            suggest_matches_target=bool(d.get("suggest_matches_target", False)),
+            suggest_confirmed_qualname=d.get("suggest_confirmed_qualname", ""),
             slots=slots,
             metadata=d.get("metadata", {}),
         )
@@ -112,65 +189,14 @@ class BugFixOutcomeTable:
         did_ask: bool,
         did_suggest_confirmed: bool,
     ) -> FixOutcomeSlot:
-        """Map gathered evidence flags to the closest faithfully recorded outcome slot."""
+        """Strictly return the EXACT outcome slot for the gathered evidence. ZERO fallbacks."""
         key = resolve_slot_key(did_search, did_inspect, did_run_test, did_ask, did_suggest_confirmed)
-        if key in self.slots:
-            return self.slots[key]
-        # Clean deterministic fallback chain if a cache only recorded canonical 4 levels
-        for fb in _fallback_keys(key):
-            if fb in self.slots:
-                return self.slots[fb]
-        raise KeyError(f"No outcome slot for key={key} in case {self.case_id} (have {sorted(self.slots)})")
-
-
-def resolve_slot_key(
-    did_search: bool,
-    did_inspect: bool,
-    did_run_test: bool,
-    did_ask: bool,
-    did_suggest_confirmed: bool,
-) -> str:
-    if not did_search and not did_suggest_confirmed and not did_run_test and not did_ask:
-        return "L0"
-    if did_suggest_confirmed and did_run_test and did_ask:
-        return "L3_full"
-    if did_suggest_confirmed and did_run_test:
-        return "L2_suggest_test"
-    if did_suggest_confirmed:
-        return "L1_suggest"
-    if did_ask and did_run_test and did_search:
-        return "L3_full"
-    if did_ask and did_search:
-        return "L2_search_ask"
-    if did_ask:
-        return "L1_ask"
-    if did_run_test and did_inspect:
-        return "L2_inspect_test"
-    if did_run_test and did_search:
-        return "L2_search_test"
-    if did_run_test:
-        return "L1_test"
-    if did_inspect:
-        return "L1_inspect"
-    return "L1_search"
-
-
-def _fallback_keys(key: str) -> tuple[str, ...]:
-    if key == "L2_suggest_test":
-        return ("L2_search_test", "L3_full", "L1_suggest", "L1_search", "L0")
-    if key == "L1_suggest":
-        return ("L1_search", "L0")
-    if key == "L2_inspect_test":
-        return ("L2_search_test", "L1_inspect", "L1_search", "L0")
-    if key == "L2_search_ask":
-        return ("L3_full", "L1_search", "L0")
-    if key == "L1_ask":
-        return ("L3_full", "L0")
-    if key == "L1_test":
-        return ("L2_search_test", "L0")
-    if key == "L1_inspect":
-        return ("L1_search", "L0")
-    return ("L3_full", "L2_search_test", "L1_search", "L0")
+        if key not in self.slots:
+            raise KeyError(
+                f"Exact outcome slot '{key}' missing for case {self.case_id} "
+                f"(no fallback allowed; available: {sorted(self.slots)})"
+            )
+        return self.slots[key]
 
 
 def _build_retrieval_feats(evidence, qa_symbols: list[str], index: RepoIndex, n_methods: int) -> dict[str, float]:
@@ -199,9 +225,9 @@ def extract_index_signals_for_case(
     index: RepoIndex,
     retriever: HybridRetriever,
     dym: DidYouMeanEngine,
-    top_k: int = 5,
+    top_k: int = 4,
 ) -> dict[str, Any]:
-    """Run REAL retrieval + did-you-mean on ``case.bug_report`` (no oracle shortcut!)."""
+    """Run REAL retrieval + production-only did-you-mean on ``case.bug_report`` (no oracle!)."""
     qa = analyse(case.bug_report)
     resolved = {ref: index.resolve(ref) for ref in qa.symbols}
     n_sym = len(qa.symbols)
@@ -237,6 +263,8 @@ def extract_index_signals_for_case(
             suggest_top = top_c.qualname
             suggest_cands = [c.to_json() for c in sug.candidates]
 
+    matched_cand = match_suggested_candidate(suggest_cands, case.file, case.symbol) if suggest_cands else None
+
     ev1 = retriever.search(case.bug_report, k=top_k, qa=qa)
     ev2 = inspect_expand(ev1, index)
     n_methods = len(retriever.methods)
@@ -256,6 +284,8 @@ def extract_index_signals_for_case(
         "suggest_found_match": suggest_found,
         "suggest_top_qualname": suggest_top,
         "suggest_candidates": suggest_cands,
+        "suggest_matches_target": matched_cand is not None,
+        "suggest_confirmed_qualname": str(matched_cand["qualname"]) if matched_cand else "",
         "ask_gave_new_info": bool(case.user_answer and case.user_answer.strip()),
         "retrieved_hit_target": hit_target,
         "ev1_ids": [e.chunk.chunk_id for e in ev1],
@@ -273,112 +303,54 @@ def build_simulated_outcome_table(
     retriever: HybridRetriever,
     dym: DidYouMeanEngine,
     seed: int = 0,
-    top_k: int = 5,
+    top_k: int = 4,
 ) -> BugFixOutcomeTable:
-    """Build a realistic OFFLINE SIMULATED outcome table using real retrieval & did-you-mean.
+    """Build an OFFLINE SIMULATED outcome table with ALL exact slot keys populated.
 
-    STRICTLY for offline Gate 2 pipeline/diversity testing BEFORE running Colab 4-level
-    Qwen-7B generation. Never present numbers from this function as real LLM results!
+    STRICTLY for unit/smoke testing BEFORE real Colab outcomes exist.
+    NEVER report numbers from this function as real LLM results!
     """
     sig = extract_index_signals_for_case(case, index, retriever, dym, top_k=top_k)
     rf = sig["report_feats"]
     hit = sig["retrieved_hit_target"]
     has_tb = rf["has_traceback_cue"] >= 0.5
     sym_ok = rf["symbol_resolved"] >= 0.99
-    has_sym = rf["has_named_symbol"] >= 0.5
-    sug_ok = sig["suggest_found_match"] and (
-        sig["suggest_top_qualname"].split(".")[-1] == case.symbol.split(".")[-1]
-    )
+    sug_ok = bool(sig["suggest_matches_target"])
 
-    # Mark ~10% of cases unsolvable consistently across ALL evidence levels (realistic hard bugs)
     unsolvable = _det_float(seed, f"unsolv:{case.case_id}") < 0.12
 
-    def _slot(slot_key: str, p_fix: float, p_hidden_cheat: float, p_abs: float, p_mal: float, tokens: int) -> FixOutcomeSlot:
+    def _slot(slot_key: str, p_fix: float, p_hidden: float, p_abs: float, p_mal: float, tokens: int) -> FixOutcomeSlot:
         u = _det_float(seed, f"{case.case_id}:{slot_key}")
         if unsolvable:
             p_fix = 0.0
         if u < p_mal:
             return FixOutcomeSlot(slot_key, tokens, False, True, False, "inconclusive", "malformed", False, "simulated malformed")
         if u < p_mal + p_abs:
-            out = "abstain_correct" if unsolvable else "abstain_false"
-            return FixOutcomeSlot(slot_key, tokens, True, False, False, "inconclusive", out, None, "simulated abstain")
+            return FixOutcomeSlot(slot_key, tokens, True, False, False, "inconclusive", "abstain_correct" if unsolvable else "abstain_false", None, "simulated abstain")
         if u < p_mal + p_abs + p_fix:
             return FixOutcomeSlot(slot_key, tokens, False, False, True, "pass", "fixed", True, "simulated fix")
-        if u < p_mal + p_abs + p_fix + p_hidden_cheat:
-            return FixOutcomeSlot(slot_key, tokens, False, False, True, "pass", "wrong_fix_hidden_fail", False, "simulated pass-visible-fail-hidden")
+        if u < p_mal + p_abs + p_fix + p_hidden:
+            return FixOutcomeSlot(slot_key, tokens, False, False, True, "pass", "wrong_fix_hidden_fail", False, "simulated hidden fail")
         return FixOutcomeSlot(slot_key, tokens, False, False, True, "fail", "wrong_fix", False, "simulated wrong fix")
 
-    # Realistic evidence-dependent success probabilities grounded in our real Qwen-7B Gate 1 run
-    # (precise/vague/misspelled ~44% at L2 WITH code; missing_detail ~14% without clarification!).
-    slots: dict[str, FixOutcomeSlot] = {
-        "L0": _slot("L0", 0.03, 0.02, 0.35, 0.06, 260),
-        "L1_search": _slot(
-            "L1_search",
-            p_fix=0.52 if (hit and has_tb and sym_ok) else (0.20 if hit else 0.04),
-            p_hidden_cheat=0.05 if hit else 0.01,
-            p_abs=0.10 if (not hit or not has_tb) else 0.02,
-            p_mal=0.03,
-            tokens=640,
-        ),
-        "L1_inspect": _slot(
-            "L1_inspect",
-            p_fix=0.58 if (hit and has_tb and sym_ok) else (0.28 if hit else 0.08),
-            p_hidden_cheat=0.04 if hit else 0.01,
-            p_abs=0.08 if not hit else 0.02,
-            p_mal=0.03,
-            tokens=860,
-        ),
-        "L1_suggest": _slot(
-            "L1_suggest",
-            p_fix=0.55 if (sug_ok and has_tb) else (0.35 if sug_ok else 0.05),
-            p_hidden_cheat=0.04 if sug_ok else 0.01,
-            p_abs=0.05 if sug_ok else 0.25,
-            p_mal=0.02,
-            tokens=690,
-        ),
-        "L1_test": _slot("L1_test", 0.14 if has_tb else 0.24, 0.02, 0.18, 0.03, 540),
-        "L1_ask": _slot("L1_ask", 0.26 if not has_tb else 0.10, 0.02, 0.10, 0.03, 520),
-        "L2_search_test": _slot(
-            "L2_search_test",
-            p_fix=0.62 if (hit and sym_ok) else (0.45 if hit else 0.12),
-            p_hidden_cheat=0.05 if hit else 0.02,
-            p_abs=0.04 if hit else 0.12,
-            p_mal=0.02,
-            tokens=840,
-        ),
-        "L2_inspect_test": _slot(
-            "L2_inspect_test",
-            p_fix=0.68 if (hit and sym_ok) else (0.50 if hit else 0.16),
-            p_hidden_cheat=0.04 if hit else 0.02,
-            p_abs=0.03 if hit else 0.10,
-            p_mal=0.02,
-            tokens=1040,
-        ),
-        "L2_suggest_test": _slot(
-            "L2_suggest_test",
-            p_fix=0.70 if sug_ok else 0.10,
-            p_hidden_cheat=0.04 if sug_ok else 0.01,
-            p_abs=0.03 if sug_ok else 0.20,
-            p_mal=0.02,
-            tokens=890,
-        ),
-        "L2_search_ask": _slot(
-            "L2_search_ask",
-            p_fix=0.58 if (hit and not has_tb) else (0.48 if hit else 0.30),
-            p_hidden_cheat=0.03,
-            p_abs=0.04,
-            p_mal=0.02,
-            tokens=780,
-        ),
-        "L3_full": _slot(
-            "L3_full",
-            p_fix=0.76 if (hit or sug_ok or not has_sym) else 0.55,
-            p_hidden_cheat=0.03,
-            p_abs=0.03,
-            p_mal=0.02,
-            tokens=1080,
-        ),
-    }
+    slots: dict[str, FixOutcomeSlot] = {}
+    for key in all_exact_slot_keys(include_suggest=sug_ok):
+        c_src, has_i, has_t, has_a = parse_slot_key(key)
+        base = 0.02
+        if c_src == "search":
+            base += (0.30 if hit else 0.04) + (0.08 if has_i else 0.0)
+        elif c_src == "suggest":
+            base += 0.36 + (0.08 if has_i else 0.0)
+        if has_t:
+            base += 0.18 if not has_tb else 0.10
+        if has_a:
+            base += 0.16 if not has_tb else 0.08
+        if c_src == "search" and hit and sym_ok:
+            base += 0.05
+        p_fix = min(0.80, base)
+        p_abs = 0.35 if c_src == "none" and not has_t and not has_a else (0.12 if not has_t else 0.04)
+        tokens = 260 + (360 if c_src != "none" else 0) + (200 if has_i else 0) + (180 if has_t else 0) + (120 if has_a else 0)
+        slots[key] = _slot(key, p_fix, 0.03 if c_src != "none" else 0.01, p_abs, 0.02, tokens)
 
     return BugFixOutcomeTable(
         case_id=case.case_id,
@@ -394,17 +366,14 @@ def build_simulated_outcome_table(
         suggest_candidates=sig["suggest_candidates"],
         ask_gave_new_info=sig["ask_gave_new_info"],
         retrieved_hit_target=hit,
+        suggest_matches_target=sug_ok,
+        suggest_confirmed_qualname=sig["suggest_confirmed_qualname"],
         slots=slots,
-        metadata={
-            "provenance": "OFFLINE_SIMULATED_BUGFIX_OUTCOMES_NOT_REAL_LLM",
-            "seed": seed,
-        },
+        metadata={"provenance": "OFFLINE_SIMULATED_EXACT_OUTCOMES_NOT_REAL_LLM", "seed": seed},
     )
 
 
 def save_outcome_tables(tables: list[BugFixOutcomeTable], path: Path) -> None:
-    import json  # noqa: PLC0415
-
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
         for t in tables:
@@ -412,8 +381,6 @@ def save_outcome_tables(tables: list[BugFixOutcomeTable], path: Path) -> None:
 
 
 def load_outcome_tables(path: Path) -> list[BugFixOutcomeTable]:
-    import json  # noqa: PLC0415
-
     return [
         BugFixOutcomeTable.from_json(json.loads(line))
         for line in path.read_text(encoding="utf-8").splitlines()

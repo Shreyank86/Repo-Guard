@@ -55,3 +55,32 @@ def test_unrelated_symbol_returns_no_match():
     assert res.status == "no_match"
     assert res.candidates == []
     assert "nothing in this repository closely matches" in res.message.lower()
+
+
+def test_excludes_test_files_and_test_helpers():
+    idx = RepoIndex(
+        "demo",
+        "abc",
+        [
+            SourceFile("src/pkg/parser.py", "python", 40, "a", 500, True),
+            SourceFile("tests/test_parser.py", "python", 60, "b", 800, True),
+            SourceFile("test_smoke.py", "python", 30, "c", 400, True),
+            SourceFile("tests/conftest.py", "python", 20, "d", 300, True),
+        ],
+        [
+            Symbol("pkg.parser.parse_line", "parse_line", "function", "src/pkg/parser.py", 1, 20, ["s"], None, [], "Parse a single line."),
+            Symbol("tests.test_parser.parse_line_helper", "parse_line_helper", "function", "tests/test_parser.py", 1, 10, ["s"], None, [], "Helper inside tests."),
+            Symbol("tests.test_parser.test_parse_lin", "test_parse_lin", "function", "tests/test_parser.py", 12, 20, [], None, [], "Unit test for parse_line."),
+            Symbol("test_smoke.parse_lin", "parse_lin", "function", "test_smoke.py", 1, 10, [], None, [], "Smoke test helper."),
+            Symbol("tests.conftest.parse_line_fixture", "parse_line_fixture", "function", "tests/conftest.py", 1, 10, [], None, [], "Pytest fixture."),
+        ],
+        [],
+        [],
+        [],
+    )
+    engine = DidYouMeanEngine(idx)
+    assert [s.qualname for s in engine.symbols] == ["pkg.parser.parse_line"]
+    res = engine.lookup("parse_lin", "parse line bug")
+    assert res.status == "suggest"
+    assert all(c.file == "src/pkg/parser.py" for c in res.candidates)
+

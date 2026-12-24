@@ -1,4 +1,8 @@
-# Gate 3 Report — RepoGuard v3 (Real `Qwen2.5-Coder-7B-Instruct`)
+> [!CAUTION]
+> **SUPERSEDED — DO NOT CITE THESE NUMBERS.**
+> Code review identified a replay flaw in the first Gate 3 run: `_fallback_keys()` in `outcomes.py` silently substituted richer evidence slots when an exact combination was missing (e.g., `L1_ask → L3_full`, `L2_search_ask → L3_full`, `L1_test → L2_search_test`), `SUGGEST` accepted wrong candidates, and `DidYouMeanEngine` included test files. All three flaws are now fixed in code (`feat/v3-bugfix`). Run `repoguard_v2/notebooks/colab_step4_backfill_exact.ipynb` and then `repoguard_v2/scripts/run_gate3_exact_eval.py` to generate valid exact-replay numbers.
+
+# Gate 3 Report — RepoGuard v3 (Real `Qwen2.5-Coder-7B-Instruct`) [LEGACY / SUPERSEDED]
 
 All headline numbers in this report come from **real, deterministic, zero-leakage generations** — **NOT** simulated outcomes.
 

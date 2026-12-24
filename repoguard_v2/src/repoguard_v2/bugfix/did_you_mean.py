@@ -143,8 +143,24 @@ class _SentenceTransformerScorer:
         return [max(0.0, float(x)) for x in raw]
 
 
+def _is_test_path(rel_path: str) -> bool:
+    """Return True if a repository-relative path belongs to tests, benchmarks, or examples."""
+    norm = rel_path.replace("\\", "/").lower()
+    parts = norm.split("/")
+    filename = parts[-1]
+    dir_parts = parts[:-1]
+    skip_dirs = {"test", "tests", "testing", "benchmark", "benchmarks", "example", "examples", "docs"}
+    if any(p in skip_dirs for p in dir_parts):
+        return True
+    if filename in ("conftest.py", "setup.py"):
+        return True
+    if filename.startswith("test_") or filename.endswith("_test.py") or filename == "test.py":
+        return True
+    return False
+
+
 class DidYouMeanEngine:
-    """Ranks up to 3 candidate symbols when a named symbol cannot be resolved."""
+    """Ranks up to 3 candidate production symbols when a named symbol cannot be resolved."""
 
     def __init__(
         self,
@@ -157,7 +173,11 @@ class DidYouMeanEngine:
         max_candidates: int = 3,
     ) -> None:
         self.index = index
-        self.symbols = [s for s in index.symbols if s.kind in ("function", "method", "class")]
+        self.symbols = [
+            s
+            for s in index.symbols
+            if s.kind in ("function", "method", "class") and not _is_test_path(s.file)
+        ]
         self.name_weight = name_weight
         self.semantic_weight = semantic_weight
         self.min_threshold = min_threshold
@@ -177,15 +197,17 @@ class DidYouMeanEngine:
     def lookup(self, query_symbol: str, query_context: str = "") -> SuggestionResult:
         """Check whether ``query_symbol`` exists; if not, suggest up to 3 close candidates."""
         cleaned = query_symbol.strip().strip("`").removesuffix("()")
-        if cleaned and self.index.resolve(cleaned):
-            return SuggestionResult(
-                query_symbol=cleaned,
-                status="found",
-                candidates=[],
-                message=f"Found `{cleaned}` in the repository index.",
-                semantic_backend=self.backend_name,
-                requires_confirmation=False,
-            )
+        if cleaned:
+            prod_hits = [s for s in self.index.resolve(cleaned) if not _is_test_path(s.file)]
+            if prod_hits:
+                return SuggestionResult(
+                    query_symbol=cleaned,
+                    status="found",
+                    candidates=[],
+                    message=f"Found `{cleaned}` in the repository index.",
+                    semantic_backend=self.backend_name,
+                    requires_confirmation=False,
+                )
 
         if not self.symbols:
             return SuggestionResult(
