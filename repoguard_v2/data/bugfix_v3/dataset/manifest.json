@@ -1,0 +1,76 @@
+{
+  "created": "2026-12-24 08:27:14",
+  "seed": 42,
+  "total_cases": 140,
+  "total_multi_test": 140,
+  "by_split": {
+    "train": 56,
+    "validation": 28,
+    "test": 56
+  },
+  "by_repo": {
+    "schedule": 28,
+    "python-dotenv": 28,
+    "tomli": 28,
+    "python-tabulate": 28,
+    "requests": 28
+  },
+  "by_mutation_type": {
+    "off_by_one": 23,
+    "swap_op": 35,
+    "wrong_var": 53,
+    "remove_condition": 27,
+    "flip_return": 2
+  },
+  "by_report_style": {
+    "precise": 35,
+    "vague": 36,
+    "missing_detail": 34,
+    "misspelled_symbol": 35
+  },
+  "repos": {
+    "schedule": {
+      "split": "train",
+      "commit": "82a43db1b938d8fdf60103bd41f329e06c8d3651",
+      "n_bugs": 28,
+      "n_multi_test": 28
+    },
+    "python-dotenv": {
+      "split": "train",
+      "commit": "4fbc6ff07215367ece731006855e732d1405992c",
+      "n_bugs": 28,
+      "n_multi_test": 28
+    },
+    "humanize": {
+      "split": "train",
+      "commit": "4e508a33e86455ab37f5f1cdbbaf63b0fbc8a745",
+      "n_bugs": 0,
+      "n_multi_test": 0
+    },
+    "itsdangerous": {
+      "split": "validation",
+      "commit": "672971d66a2ef9f85151e53283113f33d642dabd",
+      "n_bugs": 0,
+      "n_multi_test": 0
+    },
+    "tomli": {
+      "split": "validation",
+      "commit": "43a86ade8b795c6ef9b4ec53372a607cd1ed426f",
+      "n_bugs": 28,
+      "n_multi_test": 28
+    },
+    "python-tabulate": {
+      "split": "test",
+      "commit": "268615a5c27dc40e5c22454c07b44d5c50410da0",
+      "n_bugs": 28,
+      "n_multi_test": 28
+    },
+    "requests": {
+      "split": "test",
+      "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+      "n_bugs": 28,
+      "n_multi_test": 28
+    }
+  },
+  "elapsed_s": 372.3
+}

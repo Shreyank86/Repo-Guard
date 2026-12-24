@@ -1,0 +1,1150 @@
+{
+  "provenance": "OFFLINE_SIMULATED_OUTCOMES_REAL_RETRIEVAL_NOT_REAL_LLM",
+  "date": "2026-12-24",
+  "n_cases": 32,
+  "real_retrieval_hit_at_5": 0.6875,
+  "real_did_you_mean_top1": 0.25,
+  "diversity": {
+    "0.5": {
+      "lambda": 0.5,
+      "n_cases": 32,
+      "n_distinct_oracle_sequences": 9,
+      "top_sequence_share": 0.3125,
+      "sequence_counts": {
+        "SEARCH -> INSPECT -> ANSWER_FIX": 10,
+        "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX": 5,
+        "ABSTAIN": 4,
+        "RUN_TEST -> ANSWER_FIX": 3,
+        "SUGGEST -> ANSWER_FIX": 3,
+        "SEARCH -> RUN_TEST -> ANSWER_FIX": 3,
+        "SEARCH -> ASK -> ANSWER_FIX": 2,
+        "SEARCH -> INSPECT -> RUN_TEST -> ANSWER_FIX": 1,
+        "ANSWER_FIX": 1
+      },
+      "oracle_mean_reward": 0.8132,
+      "best_fixed_sequence": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+      "best_fixed_reward": 0.4287,
+      "oracle_minus_best_fixed": 0.3845,
+      "gate2_diverse": true,
+      "per_case": [
+        {
+          "case_id": "bug_python-dotenv_91e92c3e79",
+          "repo": "python-dotenv",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-dotenv_37576c4c78",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_e379b67081",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_05ea499da0",
+          "repo": "python-dotenv",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_python-dotenv_a82e1f43f2",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-dotenv_81e65531de",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_99b03904fe",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-dotenv_7372c07ffd",
+          "repo": "python-dotenv",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_python-dotenv_cdaf4fe5d6",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-dotenv_50f8161196",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8018
+        },
+        {
+          "case_id": "bug_python-dotenv_e4b788441d",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-dotenv_db7a07976d",
+          "repo": "python-dotenv",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_requests_b70fbbc9c0",
+          "repo": "requests",
+          "seq": "SEARCH -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.8305
+        },
+        {
+          "case_id": "bug_requests_24f817a6f1",
+          "repo": "requests",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_requests_4fe3dbbded",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_e710317915",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_2f265a9471",
+          "repo": "requests",
+          "seq": "ANSWER_FIX",
+          "oracle_reward": 0.9896
+        },
+        {
+          "case_id": "bug_requests_4c440dbf16",
+          "repo": "requests",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_requests_78f540a850",
+          "repo": "requests",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_requests_b3628920ca",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_1eada23f24",
+          "repo": "requests",
+          "seq": "SEARCH -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.8305
+        },
+        {
+          "case_id": "bug_requests_3b9c5f87c5",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_aa347a3e74",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_3bf80052a7",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_03c487da62",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-tabulate_0c9822589a",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-tabulate_48651850ee",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_2b04967b33",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-tabulate_acc9d4f8c6",
+          "repo": "python-tabulate",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-tabulate_ae5bba4e1e",
+          "repo": "python-tabulate",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_python-tabulate_fb012eae7b",
+          "repo": "python-tabulate",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-tabulate_0410615fb4",
+          "repo": "python-tabulate",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        }
+      ]
+    },
+    "1.0": {
+      "lambda": 1.0,
+      "n_cases": 32,
+      "n_distinct_oracle_sequences": 9,
+      "top_sequence_share": 0.3125,
+      "sequence_counts": {
+        "SEARCH -> INSPECT -> ANSWER_FIX": 10,
+        "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX": 5,
+        "ABSTAIN": 4,
+        "RUN_TEST -> ANSWER_FIX": 3,
+        "SUGGEST -> ANSWER_FIX": 3,
+        "SEARCH -> RUN_TEST -> ANSWER_FIX": 3,
+        "SEARCH -> ASK -> ANSWER_FIX": 2,
+        "SEARCH -> INSPECT -> RUN_TEST -> ANSWER_FIX": 1,
+        "ANSWER_FIX": 1
+      },
+      "oracle_mean_reward": 0.8132,
+      "best_fixed_sequence": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+      "best_fixed_reward": 0.3349,
+      "oracle_minus_best_fixed": 0.4783,
+      "gate2_diverse": true,
+      "per_case": [
+        {
+          "case_id": "bug_python-dotenv_91e92c3e79",
+          "repo": "python-dotenv",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-dotenv_37576c4c78",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_e379b67081",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_05ea499da0",
+          "repo": "python-dotenv",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_python-dotenv_a82e1f43f2",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-dotenv_81e65531de",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_99b03904fe",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-dotenv_7372c07ffd",
+          "repo": "python-dotenv",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_python-dotenv_cdaf4fe5d6",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-dotenv_50f8161196",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8018
+        },
+        {
+          "case_id": "bug_python-dotenv_e4b788441d",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-dotenv_db7a07976d",
+          "repo": "python-dotenv",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_requests_b70fbbc9c0",
+          "repo": "requests",
+          "seq": "SEARCH -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.8305
+        },
+        {
+          "case_id": "bug_requests_24f817a6f1",
+          "repo": "requests",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_requests_4fe3dbbded",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_e710317915",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_2f265a9471",
+          "repo": "requests",
+          "seq": "ANSWER_FIX",
+          "oracle_reward": 0.9896
+        },
+        {
+          "case_id": "bug_requests_4c440dbf16",
+          "repo": "requests",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_requests_78f540a850",
+          "repo": "requests",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_requests_b3628920ca",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_1eada23f24",
+          "repo": "requests",
+          "seq": "SEARCH -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.8305
+        },
+        {
+          "case_id": "bug_requests_3b9c5f87c5",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_aa347a3e74",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_3bf80052a7",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_03c487da62",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-tabulate_0c9822589a",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-tabulate_48651850ee",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_2b04967b33",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-tabulate_acc9d4f8c6",
+          "repo": "python-tabulate",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-tabulate_ae5bba4e1e",
+          "repo": "python-tabulate",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_python-tabulate_fb012eae7b",
+          "repo": "python-tabulate",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-tabulate_0410615fb4",
+          "repo": "python-tabulate",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        }
+      ]
+    },
+    "4.0": {
+      "lambda": 4.0,
+      "n_cases": 32,
+      "n_distinct_oracle_sequences": 9,
+      "top_sequence_share": 0.3125,
+      "sequence_counts": {
+        "SEARCH -> INSPECT -> ANSWER_FIX": 10,
+        "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX": 5,
+        "ABSTAIN": 4,
+        "RUN_TEST -> ANSWER_FIX": 3,
+        "SUGGEST -> ANSWER_FIX": 3,
+        "SEARCH -> RUN_TEST -> ANSWER_FIX": 3,
+        "SEARCH -> ASK -> ANSWER_FIX": 2,
+        "SEARCH -> INSPECT -> RUN_TEST -> ANSWER_FIX": 1,
+        "ANSWER_FIX": 1
+      },
+      "oracle_mean_reward": 0.8132,
+      "best_fixed_sequence": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+      "best_fixed_reward": -0.2276,
+      "oracle_minus_best_fixed": 1.0408,
+      "gate2_diverse": true,
+      "per_case": [
+        {
+          "case_id": "bug_python-dotenv_91e92c3e79",
+          "repo": "python-dotenv",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-dotenv_37576c4c78",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_e379b67081",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_05ea499da0",
+          "repo": "python-dotenv",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_python-dotenv_a82e1f43f2",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-dotenv_81e65531de",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-dotenv_99b03904fe",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-dotenv_7372c07ffd",
+          "repo": "python-dotenv",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_python-dotenv_cdaf4fe5d6",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-dotenv_50f8161196",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> INSPECT -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8018
+        },
+        {
+          "case_id": "bug_python-dotenv_e4b788441d",
+          "repo": "python-dotenv",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-dotenv_db7a07976d",
+          "repo": "python-dotenv",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_requests_b70fbbc9c0",
+          "repo": "requests",
+          "seq": "SEARCH -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.8305
+        },
+        {
+          "case_id": "bug_requests_24f817a6f1",
+          "repo": "requests",
+          "seq": "SUGGEST -> ANSWER_FIX",
+          "oracle_reward": 0.9127
+        },
+        {
+          "case_id": "bug_requests_4fe3dbbded",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_e710317915",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_2f265a9471",
+          "repo": "requests",
+          "seq": "ANSWER_FIX",
+          "oracle_reward": 0.9896
+        },
+        {
+          "case_id": "bug_requests_4c440dbf16",
+          "repo": "requests",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_requests_78f540a850",
+          "repo": "requests",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_requests_b3628920ca",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_requests_1eada23f24",
+          "repo": "requests",
+          "seq": "SEARCH -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.8305
+        },
+        {
+          "case_id": "bug_requests_3b9c5f87c5",
+          "repo": "requests",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_aa347a3e74",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_3bf80052a7",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_03c487da62",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-tabulate_0c9822589a",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ASK -> ANSWER_FIX",
+          "oracle_reward": 0.7312
+        },
+        {
+          "case_id": "bug_python-tabulate_48651850ee",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> INSPECT -> ANSWER_FIX",
+          "oracle_reward": 0.8967
+        },
+        {
+          "case_id": "bug_python-tabulate_2b04967b33",
+          "repo": "python-tabulate",
+          "seq": "SEARCH -> RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.848
+        },
+        {
+          "case_id": "bug_python-tabulate_acc9d4f8c6",
+          "repo": "python-tabulate",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-tabulate_ae5bba4e1e",
+          "repo": "python-tabulate",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        },
+        {
+          "case_id": "bug_python-tabulate_fb012eae7b",
+          "repo": "python-tabulate",
+          "seq": "RUN_TEST -> ANSWER_FIX",
+          "oracle_reward": 0.8886
+        },
+        {
+          "case_id": "bug_python-tabulate_0410615fb4",
+          "repo": "python-tabulate",
+          "seq": "ABSTAIN",
+          "oracle_reward": 0.5
+        }
+      ]
+    }
+  },
+  "lopo_summary": {
+    "llm_only": {
+      "0.5": {
+        "n": 32,
+        "answered": 20,
+        "coverage": 0.625,
+        "fixed": 1,
+        "fixed_rate": 0.0312,
+        "wrong_fixes": 19,
+        "wrong_fix_rate": 0.5938,
+        "hidden_fail_catches": 0,
+        "abstained": 12,
+        "abstain_rate": 0.375,
+        "false_abstain_rate": 0.3929,
+        "mean_reward": -0.4323,
+        "mean_cost": 0.0104,
+        "mean_steps": 1.0,
+        "mean_tokens": 260.0,
+        "reward_ci95": [
+          -0.5104,
+          -0.3073
+        ]
+      },
+      "1.0": {
+        "n": 32,
+        "answered": 20,
+        "coverage": 0.625,
+        "fixed": 1,
+        "fixed_rate": 0.0312,
+        "wrong_fixes": 19,
+        "wrong_fix_rate": 0.5938,
+        "hidden_fail_catches": 0,
+        "abstained": 12,
+        "abstain_rate": 0.375,
+        "false_abstain_rate": 0.3929,
+        "mean_reward": -0.7291,
+        "mean_cost": 0.0104,
+        "mean_steps": 1.0,
+        "mean_tokens": 260.0,
+        "reward_ci95": [
+          -0.8698,
+          -0.5573
+        ]
+      },
+      "4.0": {
+        "n": 32,
+        "answered": 20,
+        "coverage": 0.625,
+        "fixed": 1,
+        "fixed_rate": 0.0312,
+        "wrong_fixes": 19,
+        "wrong_fix_rate": 0.5938,
+        "hidden_fail_catches": 0,
+        "abstained": 12,
+        "abstain_rate": 0.375,
+        "false_abstain_rate": 0.3929,
+        "mean_reward": -2.5104,
+        "mean_cost": 0.0104,
+        "mean_steps": 1.0,
+        "mean_tokens": 260.0,
+        "reward_ci95": [
+          -3.0889,
+          -1.8541
+        ]
+      }
+    },
+    "search_and_fix": {
+      "0.5": {
+        "n": 32,
+        "answered": 29,
+        "coverage": 0.9062,
+        "fixed": 0,
+        "fixed_rate": 0.0,
+        "wrong_fixes": 29,
+        "wrong_fix_rate": 0.9062,
+        "hidden_fail_catches": 2,
+        "abstained": 3,
+        "abstain_rate": 0.0938,
+        "false_abstain_rate": 0.0714,
+        "mean_reward": -0.5222,
+        "mean_cost": 0.0456,
+        "mean_steps": 2.0,
+        "mean_tokens": 640.0,
+        "reward_ci95": [
+          -0.5651,
+          -0.4518
+        ]
+      },
+      "1.0": {
+        "n": 32,
+        "answered": 29,
+        "coverage": 0.9062,
+        "fixed": 0,
+        "fixed_rate": 0.0,
+        "wrong_fixes": 29,
+        "wrong_fix_rate": 0.9062,
+        "hidden_fail_catches": 2,
+        "abstained": 3,
+        "abstain_rate": 0.0938,
+        "false_abstain_rate": 0.0714,
+        "mean_reward": -0.9831,
+        "mean_cost": 0.0456,
+        "mean_steps": 2.0,
+        "mean_tokens": 640.0,
+        "reward_ci95": [
+          -1.069,
+          -0.8659
+        ]
+      },
+      "4.0": {
+        "n": 32,
+        "answered": 29,
+        "coverage": 0.9062,
+        "fixed": 0,
+        "fixed_rate": 0.0,
+        "wrong_fixes": 29,
+        "wrong_fix_rate": 0.9062,
+        "hidden_fail_catches": 2,
+        "abstained": 3,
+        "abstain_rate": 0.0938,
+        "false_abstain_rate": 0.0714,
+        "mean_reward": -3.7487,
+        "mean_cost": 0.0456,
+        "mean_steps": 2.0,
+        "mean_tokens": 640.0,
+        "reward_ci95": [
+          -4.1081,
+          -3.28
+        ]
+      }
+    },
+    "search_test_verify": {
+      "0.5": {
+        "n": 32,
+        "answered": 11,
+        "coverage": 0.3438,
+        "fixed": 9,
+        "fixed_rate": 0.2812,
+        "wrong_fixes": 2,
+        "wrong_fix_rate": 0.0625,
+        "hidden_fail_catches": 2,
+        "abstained": 21,
+        "abstain_rate": 0.6562,
+        "false_abstain_rate": 0.6429,
+        "mean_reward": -0.1958,
+        "mean_cost": 0.2036,
+        "mean_steps": 4.0,
+        "mean_tokens": 840.0,
+        "reward_ci95": [
+          -0.4341,
+          0.0386
+        ]
+      },
+      "1.0": {
+        "n": 32,
+        "answered": 11,
+        "coverage": 0.3438,
+        "fixed": 9,
+        "fixed_rate": 0.2812,
+        "wrong_fixes": 2,
+        "wrong_fix_rate": 0.0625,
+        "hidden_fail_catches": 2,
+        "abstained": 21,
+        "abstain_rate": 0.6562,
+        "false_abstain_rate": 0.6429,
+        "mean_reward": -0.2349,
+        "mean_cost": 0.2036,
+        "mean_steps": 4.0,
+        "mean_tokens": 840.0,
+        "reward_ci95": [
+          -0.4927,
+          0.0151
+        ]
+      },
+      "4.0": {
+        "n": 32,
+        "answered": 11,
+        "coverage": 0.3438,
+        "fixed": 9,
+        "fixed_rate": 0.2812,
+        "wrong_fixes": 2,
+        "wrong_fix_rate": 0.0625,
+        "hidden_fail_catches": 2,
+        "abstained": 21,
+        "abstain_rate": 0.6562,
+        "false_abstain_rate": 0.6429,
+        "mean_reward": -0.4692,
+        "mean_cost": 0.2036,
+        "mean_steps": 4.0,
+        "mean_tokens": 840.0,
+        "reward_ci95": [
+          -0.9536,
+          -0.0474
+        ]
+      }
+    },
+    "rule_based": {
+      "0.5": {
+        "n": 32,
+        "answered": 14,
+        "coverage": 0.4375,
+        "fixed": 11,
+        "fixed_rate": 0.3438,
+        "wrong_fixes": 3,
+        "wrong_fix_rate": 0.0938,
+        "hidden_fail_catches": 0,
+        "abstained": 18,
+        "abstain_rate": 0.5625,
+        "false_abstain_rate": 0.5,
+        "mean_reward": -0.1814,
+        "mean_cost": 0.322,
+        "mean_steps": 5.062,
+        "mean_tokens": 1722.2,
+        "reward_ci95": [
+          -0.4353,
+          0.0485
+        ]
+      },
+      "1.0": {
+        "n": 32,
+        "answered": 11,
+        "coverage": 0.3438,
+        "fixed": 11,
+        "fixed_rate": 0.3438,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 21,
+        "abstain_rate": 0.6562,
+        "false_abstain_rate": 0.6071,
+        "mean_reward": -0.2492,
+        "mean_cost": 0.3898,
+        "mean_steps": 5.625,
+        "mean_tokens": 1549.1,
+        "reward_ci95": [
+          -0.5078,
+          0.0068
+        ]
+      },
+      "4.0": {
+        "n": 32,
+        "answered": 11,
+        "coverage": 0.3438,
+        "fixed": 11,
+        "fixed_rate": 0.3438,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 21,
+        "abstain_rate": 0.6562,
+        "false_abstain_rate": 0.6071,
+        "mean_reward": -0.2492,
+        "mean_cost": 0.3898,
+        "mean_steps": 5.625,
+        "mean_tokens": 1549.1,
+        "reward_ci95": [
+          -0.5078,
+          0.0068
+        ]
+      }
+    },
+    "supervised_mlp": {
+      "0.5": {
+        "n": 32,
+        "answered": 23,
+        "coverage": 0.7188,
+        "fixed": 2,
+        "fixed_rate": 0.0625,
+        "wrong_fixes": 21,
+        "wrong_fix_rate": 0.6562,
+        "hidden_fail_catches": 0,
+        "abstained": 9,
+        "abstain_rate": 0.2812,
+        "false_abstain_rate": 0.2857,
+        "mean_reward": -0.4208,
+        "mean_cost": 0.0458,
+        "mean_steps": 1.625,
+        "mean_tokens": 442.5,
+        "reward_ci95": [
+          -0.5381,
+          -0.2863
+        ]
+      },
+      "1.0": {
+        "n": 32,
+        "answered": 23,
+        "coverage": 0.7188,
+        "fixed": 2,
+        "fixed_rate": 0.0625,
+        "wrong_fixes": 21,
+        "wrong_fix_rate": 0.6562,
+        "hidden_fail_catches": 0,
+        "abstained": 9,
+        "abstain_rate": 0.2812,
+        "false_abstain_rate": 0.2857,
+        "mean_reward": -0.749,
+        "mean_cost": 0.0458,
+        "mean_steps": 1.625,
+        "mean_tokens": 442.5,
+        "reward_ci95": [
+          -0.9201,
+          -0.5534
+        ]
+      },
+      "4.0": {
+        "n": 32,
+        "answered": 23,
+        "coverage": 0.7188,
+        "fixed": 2,
+        "fixed_rate": 0.0625,
+        "wrong_fixes": 21,
+        "wrong_fix_rate": 0.6562,
+        "hidden_fail_catches": 0,
+        "abstained": 9,
+        "abstain_rate": 0.2812,
+        "false_abstain_rate": 0.2857,
+        "mean_reward": -2.7177,
+        "mean_cost": 0.0458,
+        "mean_steps": 1.625,
+        "mean_tokens": 442.5,
+        "reward_ci95": [
+          -3.3819,
+          -2.0947
+        ]
+      }
+    },
+    "dqn_3seed": {
+      "0.5": {
+        "n": 96,
+        "answered": 80,
+        "coverage": 0.8333,
+        "fixed": 62,
+        "fixed_rate": 0.6458,
+        "wrong_fixes": 18,
+        "wrong_fix_rate": 0.1875,
+        "hidden_fail_catches": 0,
+        "abstained": 16,
+        "abstain_rate": 0.1667,
+        "false_abstain_rate": 0.1071,
+        "mean_reward": 0.2463,
+        "mean_cost": 0.2953,
+        "mean_steps": 4.906,
+        "mean_tokens": 1125.8,
+        "reward_ci95": [
+          0.1162,
+          0.3652
+        ]
+      },
+      "1.0": {
+        "n": 96,
+        "answered": 71,
+        "coverage": 0.7396,
+        "fixed": 57,
+        "fixed_rate": 0.5938,
+        "wrong_fixes": 14,
+        "wrong_fix_rate": 0.1458,
+        "hidden_fail_catches": 1,
+        "abstained": 25,
+        "abstain_rate": 0.2604,
+        "false_abstain_rate": 0.1786,
+        "mean_reward": 0.1405,
+        "mean_cost": 0.2788,
+        "mean_steps": 4.844,
+        "mean_tokens": 1012.1,
+        "reward_ci95": [
+          -0.0137,
+          0.282
+        ]
+      },
+      "4.0": {
+        "n": 96,
+        "answered": 66,
+        "coverage": 0.6875,
+        "fixed": 57,
+        "fixed_rate": 0.5938,
+        "wrong_fixes": 9,
+        "wrong_fix_rate": 0.0938,
+        "hidden_fail_catches": 0,
+        "abstained": 30,
+        "abstain_rate": 0.3125,
+        "false_abstain_rate": 0.2619,
+        "mean_reward": -0.1492,
+        "mean_cost": 0.295,
+        "mean_steps": 5.031,
+        "mean_tokens": 1044.7,
+        "reward_ci95": [
+          -0.485,
+          0.1125
+        ]
+      }
+    },
+    "always_abstain": {
+      "0.5": {
+        "n": 32,
+        "answered": 0,
+        "coverage": 0.0,
+        "fixed": 0,
+        "fixed_rate": 0.0,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 32,
+        "abstain_rate": 1.0,
+        "false_abstain_rate": 1.0,
+        "mean_reward": -0.375,
+        "mean_cost": 0.0,
+        "mean_steps": 1.0,
+        "mean_tokens": 0.0,
+        "reward_ci95": [
+          -0.4688,
+          -0.25
+        ]
+      },
+      "1.0": {
+        "n": 32,
+        "answered": 0,
+        "coverage": 0.0,
+        "fixed": 0,
+        "fixed_rate": 0.0,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 32,
+        "abstain_rate": 1.0,
+        "false_abstain_rate": 1.0,
+        "mean_reward": -0.375,
+        "mean_cost": 0.0,
+        "mean_steps": 1.0,
+        "mean_tokens": 0.0,
+        "reward_ci95": [
+          -0.4688,
+          -0.25
+        ]
+      },
+      "4.0": {
+        "n": 32,
+        "answered": 0,
+        "coverage": 0.0,
+        "fixed": 0,
+        "fixed_rate": 0.0,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 32,
+        "abstain_rate": 1.0,
+        "false_abstain_rate": 1.0,
+        "mean_reward": -0.375,
+        "mean_cost": 0.0,
+        "mean_steps": 1.0,
+        "mean_tokens": 0.0,
+        "reward_ci95": [
+          -0.4688,
+          -0.25
+        ]
+      }
+    }
+  },
+  "lambda_monotonicity": {
+    "rule_based": {
+      "quick_lambda": 0.5,
+      "strict_lambda": 4.0,
+      "quick_wrong_fixes": 3,
+      "strict_wrong_fixes": 0,
+      "quick_abstentions": 18,
+      "strict_abstentions": 21,
+      "passes_wrong_fix_check": true,
+      "passes_abstain_check": true,
+      "passes_strict_safer": true
+    },
+    "supervised_mlp": {
+      "quick_lambda": 0.5,
+      "strict_lambda": 4.0,
+      "quick_wrong_fixes": 21,
+      "strict_wrong_fixes": 21,
+      "quick_abstentions": 9,
+      "strict_abstentions": 9,
+      "passes_wrong_fix_check": true,
+      "passes_abstain_check": true,
+      "passes_strict_safer": false
+    },
+    "dqn_3seed": {
+      "quick_lambda": 0.5,
+      "strict_lambda": 4.0,
+      "quick_wrong_fixes": 18,
+      "strict_wrong_fixes": 9,
+      "quick_abstentions": 16,
+      "strict_abstentions": 30,
+      "passes_wrong_fix_check": true,
+      "passes_abstain_check": true,
+      "passes_strict_safer": true
+    }
+  },
+  "elapsed_s": 158.2
+}
