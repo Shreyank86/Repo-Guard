@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -94,6 +95,53 @@ class QwenBackend:
         return _to_output(raw, int(prompt_len), int(new.shape[0]), "qwen", "direct" if evidence is None else "evidence")
 
 
+class OllamaBackend:
+    """Local Ollama chat backend (e.g., qwen2.5:3b) over HTTP."""
+
+    def __init__(self, cfg: dict[str, Any]) -> None:
+        c = cfg.get("llm", {})
+        self.base_url = os.getenv("RG_OLLAMA_URL", c.get("ollama_url", "http://127.0.0.1:11434")).rstrip("/")
+        self.model_name = os.getenv("RG_OLLAMA_MODEL", c.get("ollama_model", "qwen2.5:3b"))
+        self.model_id = f"ollama/{self.model_name}"
+
+    def generate(self, question: str, repo: str, evidence: list[Evidence] | None) -> GenerationOutput:
+        import httpx  # noqa: PLC0415
+
+        if evidence is None:
+            msgs = [
+                {
+                    "role": "system",
+                    "content": "Answer the user's question directly and concisely in 1-3 sentences.",
+                },
+                {"role": "user", "content": question},
+            ]
+            payload: dict[str, Any] = {
+                "model": self.model_name,
+                "messages": msgs,
+                "stream": False,
+                "options": {"temperature": 0.0, "num_predict": 256},
+            }
+        else:
+            msgs = build_messages(question, repo, evidence)
+            payload = {
+                "model": self.model_name,
+                "messages": msgs,
+                "stream": False,
+                "format": "json",
+                "options": {"temperature": 0.0, "num_predict": 256},
+            }
+        try:
+            resp = httpx.post(f"{self.base_url}/api/chat", json=payload, timeout=60.0)
+            resp.raise_for_status()
+            data = resp.json()
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"Ollama request failed ({self.base_url}): {exc}") from exc
+        raw = data.get("message", {}).get("content", "")
+        pt = int(data.get("prompt_eval_count", 0))
+        ct = int(data.get("eval_count", 0))
+        return _to_output(raw, pt, ct, "ollama", "direct" if evidence is None else "evidence")
+
+
 class CachedBackend:
     """Replays saved generations; ``record`` adds new ones (used by the batch generation step)."""
 
@@ -137,6 +185,8 @@ def resolve_model_id(cfg: dict[str, Any]) -> str:
     backend = cfg["llm"]["backend"]
     if backend in ("mock", "simulated"):
         return SimulatedBackend(cfg).model_id
+    if backend == "ollama":
+        return OllamaBackend(cfg).model_id
     if backend == "cached" and cfg["llm"].get("cached_model_id"):
         return cfg["llm"]["cached_model_id"]
     return QwenBackend(cfg).model_id  # constructor is lazy: no download, no GPU needed
@@ -150,6 +200,8 @@ def make_generator(cfg: dict[str, Any], cache_path: Path | None = None) -> Gener
     backend = cfg["llm"]["backend"]
     if backend in ("mock", "simulated"):
         inner: Generator = SimulatedBackend(cfg)
+    elif backend == "ollama":
+        inner = OllamaBackend(cfg)
     elif backend == "qwen":
         inner = QwenBackend(cfg)
     elif backend == "cached":

@@ -2,9 +2,9 @@ name: RepoGuard CI (Docker-Based)
 
 on:
   push:
-    branches: ["main", "dev"]
+    branches: [ "dev"]
   pull_request:
-    branches: ["main", "dev"]
+    branches: ["dev"]
   workflow_dispatch:
 
 concurrency:
