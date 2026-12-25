@@ -167,17 +167,16 @@ def build_v3_router(service: BugFixService | None = None) -> APIRouter:
 
     @router.get("/benchmarks/gate3")
     def gate3_benchmarks():
-        base = Path(__file__).resolve().parents[3] / "outputs" / "bugfix_gate3"
-        out: dict[str, object] = {}
-        for key, fn in (
-            ("main", "gate3_real_qwen7b_report.json"),
-            ("ablation", "gate3_ablation_report.json"),
-        ):
-            p = base / fn
-            if p.is_file():
-                out[key] = json.loads(p.read_text(encoding="utf-8"))
-        if not out:
-            raise HTTPException(404, "Gate 3 benchmark reports not generated yet.")
+        base = Path(__file__).resolve().parents[3] / "outputs" / "bugfix_gate3_exact"
+        main_path = base / "gate3_exact_qwen7b_report.json"
+        if not main_path.is_file():
+            raise HTTPException(404, "Exact Gate 3 benchmark report not found.")
+        out: dict[str, object] = {
+            "main": json.loads(main_path.read_text(encoding="utf-8")),
+        }
+        supp_path = base / "gate3_exact_rule_gated_supp.json"
+        if supp_path.is_file():
+            out["rule_gated_supp"] = json.loads(supp_path.read_text(encoding="utf-8"))
         return out
 
     return router

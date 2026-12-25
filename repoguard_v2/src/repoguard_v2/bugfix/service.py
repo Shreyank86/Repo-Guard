@@ -281,10 +281,10 @@ class BugFixService:
                 raise RuntimeError("Trained bugfix DQN checkpoint is not loaded yet.")
             agent = self._dqn_agent
             base: BugFixPolicy = lambda obs, mask, _env: agent.act(obs, mask, greedy=True)
-            return with_verify_safety_gate(base, strict_min_lambda=1.0) if use_safety_gate else base
+            return with_verify_safety_gate(base, strict_min_lambda=0.0) if use_safety_gate else base
         if policy_name == "rule_based":
             base = make_bugfix_rule_based(self.cfg)
-            return with_verify_safety_gate(base, strict_min_lambda=1.0) if use_safety_gate else base
+            return with_verify_safety_gate(base, strict_min_lambda=0.0) if use_safety_gate else base
         if policy_name == "search_test_verify":
             return search_test_verify
         raise ValueError(f"Unknown policy '{policy_name}'. Use dqn, rule_based, or search_test_verify.")

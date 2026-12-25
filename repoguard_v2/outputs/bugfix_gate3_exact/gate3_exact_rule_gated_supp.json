@@ -1,0 +1,168 @@
+{
+  "policy": "rule_based_gated_all",
+  "description": "Rule-based controller wrapped with verify_pass safety gate at every risk level (min_lambda=0.0), matching the evaluated DQN gate.",
+  "generated_date": "2026-12-25",
+  "source_provenance": {
+    "provenance": "REAL_QWEN7B_EXACT_ZERO_FALLBACK",
+    "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct:nf4",
+    "revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+    "prompt_version": "bugfix-v2",
+    "date": "2026-12-25"
+  },
+  "standard_split": {
+    "summary": {
+      "0.5": {
+        "n": 55,
+        "answered": 24,
+        "coverage": 0.4364,
+        "fixed": 24,
+        "fixed_rate": 0.4364,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 31,
+        "abstain_rate": 0.5636,
+        "false_abstain_rate": 0.3333,
+        "mean_reward": 0.2333,
+        "mean_cost": 0.2667,
+        "mean_steps": 4.691,
+        "mean_tokens": 1531.4,
+        "reward_ci95": [
+          0.0479,
+          0.3935
+        ]
+      },
+      "1.0": {
+        "n": 55,
+        "answered": 26,
+        "coverage": 0.4727,
+        "fixed": 26,
+        "fixed_rate": 0.4727,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 29,
+        "abstain_rate": 0.5273,
+        "false_abstain_rate": 0.2778,
+        "mean_reward": 0.2117,
+        "mean_cost": 0.3429,
+        "mean_steps": 5.127,
+        "mean_tokens": 1689.5,
+        "reward_ci95": [
+          0.0382,
+          0.3665
+        ]
+      },
+      "4.0": {
+        "n": 55,
+        "answered": 26,
+        "coverage": 0.4727,
+        "fixed": 26,
+        "fixed_rate": 0.4727,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 29,
+        "abstain_rate": 0.5273,
+        "false_abstain_rate": 0.2778,
+        "mean_reward": 0.2117,
+        "mean_cost": 0.3429,
+        "mean_steps": 5.127,
+        "mean_tokens": 1689.5,
+        "reward_ci95": [
+          0.0382,
+          0.3665
+        ]
+      }
+    },
+    "lambda_monotonicity": {
+      "quick_lambda": 0.5,
+      "strict_lambda": 4.0,
+      "quick_wrong_fixes": 0,
+      "strict_wrong_fixes": 0,
+      "quick_abstentions": 31,
+      "strict_abstentions": 29,
+      "passes_wrong_fix_check": true,
+      "passes_abstain_check": false,
+      "passes_strict_safer": false
+    }
+  },
+  "lopo_5fold": {
+    "summary": {
+      "0.5": {
+        "n": 139,
+        "answered": 56,
+        "coverage": 0.4029,
+        "fixed": 56,
+        "fixed_rate": 0.4029,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 83,
+        "abstain_rate": 0.5971,
+        "false_abstain_rate": 0.2727,
+        "mean_reward": 0.2629,
+        "mean_cost": 0.2875,
+        "mean_steps": 4.942,
+        "mean_tokens": 1646.1,
+        "reward_ci95": [
+          0.1701,
+          0.3505
+        ]
+      },
+      "1.0": {
+        "n": 139,
+        "answered": 57,
+        "coverage": 0.4101,
+        "fixed": 57,
+        "fixed_rate": 0.4101,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 82,
+        "abstain_rate": 0.5899,
+        "false_abstain_rate": 0.2597,
+        "mean_reward": 0.2087,
+        "mean_cost": 0.3525,
+        "mean_steps": 5.252,
+        "mean_tokens": 1774.2,
+        "reward_ci95": [
+          0.1193,
+          0.3053
+        ]
+      },
+      "4.0": {
+        "n": 139,
+        "answered": 57,
+        "coverage": 0.4101,
+        "fixed": 57,
+        "fixed_rate": 0.4101,
+        "wrong_fixes": 0,
+        "wrong_fix_rate": 0.0,
+        "hidden_fail_catches": 0,
+        "abstained": 82,
+        "abstain_rate": 0.5899,
+        "false_abstain_rate": 0.2597,
+        "mean_reward": 0.2087,
+        "mean_cost": 0.3525,
+        "mean_steps": 5.252,
+        "mean_tokens": 1774.2,
+        "reward_ci95": [
+          0.1193,
+          0.3053
+        ]
+      }
+    },
+    "lambda_monotonicity": {
+      "quick_lambda": 0.5,
+      "strict_lambda": 4.0,
+      "quick_wrong_fixes": 0,
+      "strict_wrong_fixes": 0,
+      "quick_abstentions": 83,
+      "strict_abstentions": 82,
+      "passes_wrong_fix_check": true,
+      "passes_abstain_check": false,
+      "passes_strict_safer": false
+    }
+  }
+}
