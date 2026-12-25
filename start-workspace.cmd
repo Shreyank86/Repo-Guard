@@ -13,5 +13,6 @@ if not exist frontend\dist\index.html (
   popd
 )
 echo Open http://127.0.0.1:8000/app/ in your browser. Press Ctrl+C here to stop.
+if "%RG_GENERATOR%"=="" set RG_GENERATOR=ollama
 repoguard_v2\.venv\Scripts\python.exe -m uvicorn repoguard_v2.web:app --host 127.0.0.1 --port 8000
 if errorlevel 1 pause
