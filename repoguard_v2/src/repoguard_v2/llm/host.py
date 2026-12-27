@@ -80,11 +80,143 @@ def estimate_tokens(text: str) -> int:
     return max(1, int(len(text) / 3.5))
 
 
+_BUGFIX_SECTION_NAMES = (
+    "Bug report",
+    "Primary code",
+    "Related code",
+    "Failing test output",
+    "Previous failed attempt",
+    "Developer clarification",
+)
+_BUGFIX_SECTION_RE = re.compile(
+    r"(?:^|\n\n)(" + "|".join(re.escape(s) for s in _BUGFIX_SECTION_NAMES) + r"):\n"
+)
+_CODE_BLOCK_SPLIT_RE = re.compile(r"\n\n(?=(?:FILE:|# File:)\s)")
+
+
+def _parse_bugfix_sections(text: str) -> list[tuple[str, str]] | None:
+    """Parse structured bug-fix user message into ordered (name, body) sections."""
+    matches = list(_BUGFIX_SECTION_RE.finditer(text))
+    if not matches:
+        return None
+    names = [m.group(1) for m in matches]
+    if "Bug report" not in names:
+        return None
+    sections: list[tuple[str, str]] = []
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        body = text[m.end():end].strip()
+        sections.append((m.group(1), body))
+    return sections
+
+
+def _join_bugfix_sections(sections: list[tuple[str, str]]) -> str:
+    return "\n\n".join(f"{name}:\n{body}" for name, body in sections if body.strip())
+
+
+def _trim_bugfix_user_message(
+    system_tokens: int,
+    user_text: str,
+    max_input_tokens: int,
+) -> tuple[str, bool, str, int]:
+    """Safely trim structured bug-fix prompt while keeping Bug report and target function whole.
+
+    Trim order:
+      1. Related code (drop trailing blocks first)
+      2. Failing test output (keep top failure lines + summary tail)
+      3. Other Primary code chunks (keep block 0 — the target function — whole!)
+      4. Previous failed attempt
+    """
+    sections = _parse_bugfix_sections(user_text)
+    if sections is None:
+        return user_text, False, "", 0
+
+    sec_map: dict[str, str] = {name: body for name, body in sections}
+    order = [name for name, _ in sections]
+    removed_chars = 0
+    notes: list[str] = []
+
+    def _current_text() -> str:
+        return _join_bugfix_sections([(n, sec_map[n]) for n in order if sec_map.get(n, "").strip()])
+
+    def _fits() -> bool:
+        return system_tokens + estimate_tokens(_current_text()) <= max_input_tokens
+
+    if _fits():
+        return user_text, False, "", 0
+
+    # 1. Trim Related code (drop trailing blocks first)
+    if sec_map.get("Related code"):
+        blocks = [b for b in _CODE_BLOCK_SPLIT_RE.split(sec_map["Related code"]) if b.strip()]
+        while blocks and not _fits():
+            dropped = blocks.pop()
+            removed_chars += len(dropped)
+            sec_map["Related code"] = "\n\n".join(blocks)
+        if not _fits():
+            removed_chars += len(sec_map.get("Related code", ""))
+            sec_map["Related code"] = ""
+        notes.append("related code")
+
+    # 2. Trim Failing test output (keep head + tail)
+    if not _fits() and sec_map.get("Failing test output"):
+        lines = sec_map["Failing test output"].splitlines()
+        if len(lines) > 20:
+            kept = "\n".join(lines[:12] + ["... (middle test output omitted to fit budget) ..."] + lines[-8:])
+            removed_chars += max(0, len(sec_map["Failing test output"]) - len(kept))
+            sec_map["Failing test output"] = kept
+            notes.append("test output")
+        while not _fits() and len(sec_map["Failing test output"]) > 500:
+            cur = sec_map["Failing test output"]
+            cur_lines = cur.splitlines()
+            if len(cur_lines) <= 8:
+                break
+            kept = "\n".join(cur_lines[:4] + ["... (truncated) ..."] + cur_lines[-3:])
+            removed_chars += max(0, len(cur) - len(kept))
+            sec_map["Failing test output"] = kept
+        if not _fits():
+            removed_chars += len(sec_map["Failing test output"])
+            sec_map["Failing test output"] = ""
+            if "test output" not in notes:
+                notes.append("test output")
+
+    # 3. Trim OTHER Primary code chunks — NEVER cut block 0 (the target function)!
+    if not _fits() and sec_map.get("Primary code"):
+        blocks = [b for b in _CODE_BLOCK_SPLIT_RE.split(sec_map["Primary code"]) if b.strip()]
+        if len(blocks) > 1:
+            while len(blocks) > 1 and not _fits():
+                dropped = blocks.pop()
+                removed_chars += len(dropped)
+                sec_map["Primary code"] = "\n\n".join(blocks)
+            notes.append("secondary primary chunks")
+
+    # 4. Trim Previous failed attempt if still over budget
+    if not _fits() and sec_map.get("Previous failed attempt"):
+        removed_chars += len(sec_map["Previous failed attempt"])
+        sec_map["Previous failed attempt"] = ""
+        notes.append("previous failed attempt")
+
+    final_text = _current_text()
+    if not _fits():
+        notice = (
+            f"Target function and bug report alone exceed the {max_input_tokens}-token input limit; "
+            "kept the target function whole rather than slicing it."
+        )
+        if notes:
+            notice += f" Trimmed {', '.join(notes)} (~{removed_chars:,} chars)."
+        return final_text, True, notice, removed_chars
+
+    notice = (
+        f"Context was trimmed (~{removed_chars:,} characters omitted from {', '.join(notes)}) "
+        f"to stay within the {max_input_tokens}-token input limit. Target function and bug report kept whole."
+    )
+    return final_text, True, notice, removed_chars
+
+
 def trim_messages_to_budget(
     messages: list[dict[str, str]],
     max_input_tokens: int,
 ) -> tuple[list[dict[str, str]], bool, str]:
-    """Trim oldest/largest context sections cleanly while preserving system & latest user message."""
+    """Trim context cleanly while preserving system prompt, bug report, and target function whole."""
     total = sum(estimate_tokens(m.get("content", "")) for m in messages)
     if total <= max_input_tokens:
         return messages, False, ""
@@ -97,10 +229,27 @@ def trim_messages_to_budget(
         dropped = trimmed_msgs.pop(1)
         removed_chars += len(dropped.get("content", ""))
 
-    # 2. If still over budget, trim the largest non-system message body
+    if sum(estimate_tokens(m.get("content", "")) for m in trimmed_msgs) <= max_input_tokens:
+        notice = (
+            f"Earlier conversation history was trimmed (~{removed_chars:,} characters omitted) "
+            f"to stay within the {max_input_tokens}-token input limit."
+        )
+        return trimmed_msgs, True, notice
+
+    # 2. Structured bug-fix prompt trimming: Related code -> Test output -> other Primary chunks.
+    #    NEVER slice inside the Bug report or target function block!
+    last = trimmed_msgs[-1]
+    sys_tokens = sum(estimate_tokens(m.get("content", "")) for m in trimmed_msgs[:-1])
+    if _parse_bugfix_sections(last.get("content", "")) is not None:
+        new_body, did_trim, sec_notice, _ = _trim_bugfix_user_message(
+            sys_tokens, last.get("content", ""), max_input_tokens
+        )
+        last["content"] = new_body
+        return trimmed_msgs, did_trim or bool(removed_chars), sec_notice
+
+    # 3. Fallback for unstructured general/explain chat messages only
     budget_chars = max(800, int(max_input_tokens * 3.2))
     while sum(estimate_tokens(m.get("content", "")) for m in trimmed_msgs) > max_input_tokens:
-        last = trimmed_msgs[-1]
         content = last.get("content", "")
         if len(content) <= 400:
             break
@@ -176,17 +325,16 @@ class SimulatedHost:
             is_simulated=True,
         )
 
-    def _build_bugfix_reply(self, user_text: str) -> str:
-        """Produce a clean, realistic bugfix-v2 tagged output from the provided code context."""
-        # Extract first code block / file hint from prompt if available
-        file_m = re.search(r"FILE:\s*([^\n]+)", user_text)
+    def _build_bugfix_reply(self, system_text: str, user_text: str) -> str:
+        """Produce a realistic simulated fix matching either bugfix-live-edit-v1 or bugfix-v2."""
+        use_live_edit = "<<<<<<< SEARCH" in system_text
+        file_m = re.search(r"FILE:\s*([^\s(]+)", user_text)
         path_m = re.search(r"(?:^|\n)([a-zA-Z0-9_./-]+\.py)(?::\d+|\b)", user_text)
         fname = (file_m.group(1).strip() if file_m else (path_m.group(1).strip() if path_m else "app.py"))
         code_m = re.search(r"```(?:python|py)?\s*\r?\n(.*?)```", user_text, re.DOTALL | re.IGNORECASE)
         snippet = code_m.group(1) if code_m else ""
         def_m = re.search(r"((?:async\s+)?def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\([^)]*\)[^\n]*:\n(?:[ \t]+.*\n?)*)", snippet)
 
-        # Honest decline triggers for clear testing/demo
         low = user_text.lower()
         if "cannot fix" in low or "unsolvable" in low or "impossible" in low or "magic_missing" in low:
             return (
@@ -197,7 +345,69 @@ class SimulatedHost:
         func_name = def_m.group(2) if def_m else "target_function"
         func_body = def_m.group(1).rstrip() if def_m else "def target_function():\n    return None"
 
-        # Apply a few recognizable demo fixes cleanly if present in snippet
+        if use_live_edit:
+            if "return total - discount" in user_text and "max(0" not in user_text:
+                return (
+                    "STATUS: fix\n"
+                    f"FILE: {fname}\n"
+                    "CAUSE: Discount subtraction was not clamped at zero, allowing negative totals.\n"
+                    "<<<<<<< SEARCH\n"
+                    "    return total - discount\n"
+                    "=======\n"
+                    "    return max(0.0, total - discount)\n"
+                    ">>>>>>> REPLACE"
+                )
+            if "len(username_part) > 128" in user_text:
+                return (
+                    "STATUS: fix\n"
+                    f"FILE: {fname}\n"
+                    "CAUSE: Username length limit was set to 128 instead of 64 (RFC 5321).\n"
+                    "<<<<<<< SEARCH\n"
+                    "    if len(username_part) > 128 or len(domain_part) > 253:\n"
+                    "=======\n"
+                    "    if len(username_part) > 64 or len(domain_part) > 253:\n"
+                    ">>>>>>> REPLACE"
+                )
+            if "return False and (" in user_text and "_relies_on_idna_mapping" in user_text:
+                return (
+                    "STATUS: fix\n"
+                    f"FILE: {fname}\n"
+                    "CAUSE: _relies_on_idna_mapping disabled the ASCII guard with `False`.\n"
+                    "<<<<<<< SEARCH\n"
+                    "    return False and (\n"
+                    "=======\n"
+                    "    return not value.isascii() and (\n"
+                    ">>>>>>> REPLACE"
+                )
+            if "a - b" in user_text and "add" in func_name.lower():
+                return (
+                    "STATUS: fix\n"
+                    f"FILE: {fname}\n"
+                    "CAUSE: Addition used the subtraction operator (`-`) instead of `+`.\n"
+                    "<<<<<<< SEARCH\n"
+                    "    return a - b\n"
+                    "=======\n"
+                    "    return a + b\n"
+                    ">>>>>>> REPLACE"
+                )
+            if "return sum(values) / len(values)" in user_text and "if not values" not in user_text:
+                return (
+                    "STATUS: fix\n"
+                    f"FILE: {fname}\n"
+                    "CAUSE: Division by `len(values)` raised ZeroDivisionError on an empty list.\n"
+                    "<<<<<<< SEARCH\n"
+                    "    return sum(values) / len(values)\n"
+                    "=======\n"
+                    "    if not values:\n"
+                    "        return 0.0\n"
+                    "    return sum(values) / len(values)\n"
+                    ">>>>>>> REPLACE"
+                )
+            return (
+                "STATUS: insufficient_evidence\n"
+                "CAUSE: [Simulated] No known simulated edit rule matched this code."
+            )
+
         fixed_body = func_body
         cause = "[Simulated] Adjusted logic based on retrieved code and error cues."
         if "total - discount" in func_body and "max(0" not in func_body:
@@ -254,8 +464,9 @@ class SimulatedHost:
         effective_max_new = max_new_tokens if max_new_tokens is not None else EVAL_MAX_NEW_TOKENS
         trimmed_msgs, trimmed, notice = trim_messages_to_budget(messages, self.max_input_tokens)
         prompt_tokens = sum(estimate_tokens(m.get("content", "")) for m in trimmed_msgs)
+        system_text = trimmed_msgs[0].get("content", "") if trimmed_msgs and trimmed_msgs[0].get("role") == "system" else ""
         user_text = trimmed_msgs[-1].get("content", "") if trimmed_msgs else ""
-        full = self._build_bugfix_reply(user_text) if mode == "bugfix" else self._build_chat_reply(trimmed_msgs, mode)
+        full = self._build_bugfix_reply(system_text, user_text) if mode == "bugfix" else self._build_chat_reply(trimmed_msgs, mode)
 
         # Split into small word/chunk pieces to simulate real streaming
         chunks = re.findall(r"\S+\s*|\n+", full)
