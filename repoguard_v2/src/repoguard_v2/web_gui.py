@@ -82,7 +82,7 @@ class GuiRuntime:
         self.cfg = load_config()
         self.db = RepoGuardDB(self.data_dir / "repoguard.db")
         self.projects = ProjectStore(self.data_dir, self.db, self.cfg)
-        self.runner = LiveBugFixRunner(PROJECT_ROOT / "outputs" / "demo")
+        self.runner = LiveBugFixRunner(PROJECT_ROOT / "outputs" / "demo", retrieval_cfg=self.cfg)
         self._stop_lock = threading.Lock()
         self._stops: dict[str, threading.Event] = {}
 
@@ -517,7 +517,8 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
 
                 sys_prompt = (
                     "You are RepoGuard, a concise, helpful Python code assistant. "
-                    "Answer in clear conversational Markdown with code blocks where helpful."
+                    "Answer in clear conversational Markdown with code blocks where helpful. "
+                    "Keep answers focused and concise (under ~280 words unless asked for more) so they complete cleanly."
                 )
                 history_msgs = rt.db.list_messages(chat_id)
                 prompt_msgs: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
@@ -535,7 +536,7 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
                 err_txt = ""
                 stopped = False
                 for chunk in rt.host.stream_generate(
-                    prompt_msgs, max_new_tokens=EVAL_MAX_NEW_TOKENS, stop_event=stop_event, mode=route
+                    prompt_msgs, stop_event=stop_event, mode=route
                 ):
                     if chunk.stopped:
                         stopped = True
@@ -574,7 +575,19 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
                 if stopped:
                     emit("stopped", {"message_id": saved_msg["id"]})
             except Exception as exc:  # noqa: BLE001
-                emit("error", {"message": str(exc)})
+                err_msg = str(exc) or type(exc).__name__
+                saved_err = rt.db.add_message(
+                    chat_id=chat_id,
+                    role="assistant",
+                    content=f"Something went wrong while processing this request: {err_msg}",
+                    route="error",
+                    status="error",
+                    model_id=rt.host.model_id,
+                    error_text=err_msg,
+                    latency_ms=int((time.perf_counter() - t0) * 1000),
+                )
+                emit("result", saved_err)
+                emit("error", {"message": err_msg})
             finally:
                 rt.clear_stop(chat_id)
                 q.put(None)

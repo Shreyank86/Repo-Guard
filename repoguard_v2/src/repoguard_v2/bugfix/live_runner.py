@@ -73,6 +73,7 @@ from repoguard_v2.bugfix.sandbox import (
 )
 from repoguard_v2.bugfix.service import resolve_risk
 from repoguard_v2.bugfix.types import FixProposal
+from repoguard_v2.config import load_config
 from repoguard_v2.controller.dqn import DQNAgent
 from repoguard_v2.indexing.index_store import RepoIndex
 from repoguard_v2.llm.host import EVAL_MAX_NEW_TOKENS, ModelHost
@@ -239,8 +240,14 @@ def run_project_pytest_sandbox(
 class LiveBugFixRunner:
     """Runs the trained DQN (with safety gate at EVERY strictness level) on live projects."""
 
-    def __init__(self, demo_dir: Path, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        demo_dir: Path,
+        cfg: dict[str, Any] | None = None,
+        retrieval_cfg: dict[str, Any] | None = None,
+    ) -> None:
         self.cfg = cfg or DEFAULT_BUGFIX_CFG
+        self.retrieval_cfg = retrieval_cfg or load_config()
         self.max_steps = int(self.cfg["rl"]["max_steps"])
         self.lmin = float(self.cfg["rl"]["lambda_min"])
         self.lmax = float(self.cfg["rl"]["lambda_max"])
@@ -311,7 +318,7 @@ class LiveBugFixRunner:
         emit: EmitFn = lambda _e, _d: None,
     ) -> dict[str, Any]:
         risk_key, lam = resolve_risk(strictness)
-        retriever = HybridRetriever(index, self.cfg)
+        retriever = HybridRetriever(index, self.retrieval_cfg)
         dym = DidYouMeanEngine(index)
         n_methods = len(retriever.methods)
 
@@ -531,7 +538,7 @@ class LiveBugFixRunner:
             obs = to_bugfix_vector(st, self.max_steps, self.lmin, self.lmax)
             can_run_test = has_tests and test_permission != "deny" and not missing_deps
             mask = self._valid_mask(st, suggest_confirmed, can_run_test)
-            action = self._select_action(obs, mask, lam, st)
+            action = ABSTAIN if st.step >= self.max_steps + 2 else self._select_action(obs, mask, lam, st)
 
             # -------- SEARCH --------
             if action == SEARCH:
@@ -624,27 +631,30 @@ class LiveBugFixRunner:
                 continue
 
             # -------- SUGGEST ("did you mean") --------
-            if action == SUGGEST and suggest_candidates:
+            if action == SUGGEST:
                 st.did_suggest = True
                 st.step += 1
-                msg = (
-                    "I didn't find an exact match for that name in your project. "
-                    "Did you mean one of these? Pick one to continue, or reject them."
-                )
-                _add_step("SUGGEST", "Checking similar names", f"Found {len(suggest_candidates)} candidate(s); waiting for confirmation.")
-                return {
-                    "status": "waiting_user",
-                    "route": "bugfix",
-                    "content": msg,
-                    "prompt": {
-                        "kind": "suggest",
-                        "message": msg,
-                        "candidates": suggest_candidates,
-                    },
-                    "steps": steps,
-                    "state": _serialize_state("suggest"),
-                    "trimmed_notice": trimmed_notice,
-                }
+                if suggest_candidates:
+                    msg = (
+                        "I didn't find an exact match for that name in your project. "
+                        "Did you mean one of these? Pick one to continue, or reject them."
+                    )
+                    _add_step("SUGGEST", "Checking similar names", f"Found {len(suggest_candidates)} candidate(s); waiting for confirmation.")
+                    return {
+                        "status": "waiting_user",
+                        "route": "bugfix",
+                        "content": msg,
+                        "prompt": {
+                            "kind": "suggest",
+                            "message": msg,
+                            "candidates": suggest_candidates,
+                        },
+                        "steps": steps,
+                        "state": _serialize_state("suggest"),
+                        "trimmed_notice": trimmed_notice,
+                    }
+                _add_step("SUGGEST", "Checked similar names", "No close symbol candidates found above threshold.")
+                continue
 
             # -------- ASK --------
             if action == ASK:
@@ -679,7 +689,7 @@ class LiveBugFixRunner:
                 prompt_tok = comp_tok = 0
                 gen_err = ""
                 for chunk in host.stream_generate(
-                    msgs, max_new_tokens=EVAL_MAX_NEW_TOKENS, stop_event=stop_event, mode="bugfix"
+                    msgs, stop_event=stop_event, mode="bugfix"
                 ):
                     if chunk.stopped:
                         return {

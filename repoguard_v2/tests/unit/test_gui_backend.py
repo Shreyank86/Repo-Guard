@@ -129,13 +129,24 @@ def test_chat_flow_no_raw_tagged_streaming_and_analytics(tmp_path: Path) -> None
     proj = client.post("/api/gui/projects", files={"archive": ("shop.zip", z, "application/zip")}).json()
     chat = client.post("/api/gui/chats", json={"title": "New chat", "project_id": proj["id"]}).json()
 
-    # Bugfix turn (no tests in project -> Not verified, NEVER streams raw STATUS:/FILE:/FUNCTION:)
+    # Bugfix turn (no tests in project -> may ASK first or return Not verified, NEVER streams raw STATUS:/FILE:/FUNCTION:)
     res = client.post(
         f"/api/gui/chats/{chat['id']}/messages",
-        json={"content": "Fix apply_discount returning negative totals when discount > total"},
+        json={"content": "Fix apply_discount returning negative totals when discount > total (AssertionError: -20 == 0)"},
     )
     assert res.status_code == 200
     events = _parse_sse(res.text)
+    assert not any(ev == "error" for ev, _ in events)
+    results = [d for ev, d in events if ev == "result"]
+    assert len(results) == 1
+    if results[0]["status"] == "waiting_user":
+        res2 = client.post(
+            f"/api/gui/chats/{chat['id']}/messages",
+            json={"content": "apply_discount(100, 120) returns -20 instead of 0"},
+        )
+        events.extend(_parse_sse(res2.text))
+        results = [d for ev, d in events if ev == "result"]
+    assert results[-1]["outcome_badge"] in ("not_verified", "declined")
     token_text = "".join(d.get("text", "") for ev, d in events if ev == "token")
     assert "STATUS:" not in token_text
     assert "FUNCTION:" not in token_text
@@ -186,3 +197,27 @@ def test_failover_prefers_remote_then_falls_back_to_local(monkeypatch) -> None:
     assert "local_stream" in calls
     assert any(c.text == "local ok" for c in out)
     assert host.fallback_active is True
+
+
+def test_did_you_mean_suggest_flow(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    z = _make_zip({
+        "email_check.py": (
+            "def validate_email(value: str, simple_host: bool = False) -> bool:\n"
+            "    return '@' in value\n"
+        ),
+    })
+    proj = client.post("/api/gui/projects", files={"archive": ("val.zip", z, "application/zip")}).json()
+    chat = client.post("/api/gui/chats", json={"title": "Typo", "project_id": proj["id"]}).json()
+
+    res = client.post(
+        f"/api/gui/chats/{chat['id']}/messages",
+        json={"content": "Fix validate_emial failing when simple_host is enabled"},
+    )
+    assert res.status_code == 200
+    events = _parse_sse(res.text)
+    assert not any(ev == "error" for ev, _ in events)
+    prompts = [d for ev, d in events if ev == "prompt"]
+    assert len(prompts) == 1
+    assert prompts[0]["kind"] == "suggest"
+    assert any("validate_email" in c["qualname"] for c in prompts[0]["candidates"])
