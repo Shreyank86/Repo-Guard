@@ -30,6 +30,7 @@ EVAL_MODEL_NAME = "Qwen/Qwen2.5-Coder-7B-Instruct"
 EVAL_MODEL_REVISION = "c03e6d358207e414f1eca0bb1891e29f1db0e242"
 EVAL_PROMPT_VERSION = "bugfix-v2"
 EVAL_MAX_NEW_TOKENS = 512
+REMOTE_MAX_NEW_TOKENS = 1024
 
 
 @dataclass
@@ -149,8 +150,9 @@ class SimulatedHost:
     revision = "offline-simulated"
     prompt_version = EVAL_PROMPT_VERSION
 
-    def __init__(self, delay_s: float = 0.012) -> None:
+    def __init__(self, delay_s: float = 0.012, max_input_tokens: int = 2044) -> None:
         self.delay_s = delay_s
+        self.max_input_tokens = max_input_tokens
         self._loaded = True
         self._load_time = 0.0
 
@@ -245,11 +247,12 @@ class SimulatedHost:
         self,
         messages: list[dict[str, str]],
         *,
-        max_new_tokens: int = EVAL_MAX_NEW_TOKENS,
+        max_new_tokens: int | None = None,
         stop_event: threading.Event | None = None,
         mode: str = "chat",
     ) -> Iterator[StreamChunk]:
-        trimmed_msgs, trimmed, notice = trim_messages_to_budget(messages, 2400)
+        effective_max_new = max_new_tokens if max_new_tokens is not None else EVAL_MAX_NEW_TOKENS
+        trimmed_msgs, trimmed, notice = trim_messages_to_budget(messages, self.max_input_tokens)
         prompt_tokens = sum(estimate_tokens(m.get("content", "")) for m in trimmed_msgs)
         user_text = trimmed_msgs[-1].get("content", "") if trimmed_msgs else ""
         full = self._build_bugfix_reply(user_text) if mode == "bugfix" else self._build_chat_reply(trimmed_msgs, mode)
@@ -276,7 +279,7 @@ class SimulatedHost:
         yield StreamChunk(
             done=True,
             prompt_tokens=prompt_tokens,
-            completion_tokens=min(emitted, max_new_tokens),
+            completion_tokens=min(emitted, effective_max_new),
             trimmed=trimmed,
             trimmed_notice=notice,
         )
@@ -295,10 +298,17 @@ class RemoteColabHost:
     revision = EVAL_MODEL_REVISION
     prompt_version = EVAL_PROMPT_VERSION
 
-    def __init__(self, base_url: str = "", token: str = "", timeout_s: float = 180.0) -> None:
+    def __init__(
+        self,
+        base_url: str = "",
+        token: str = "",
+        timeout_s: float = 180.0,
+        max_input_tokens: int = 4096,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout_s = timeout_s
+        self.max_input_tokens = max_input_tokens
         self._last_error: str | None = None
         self._lock = threading.Lock()
         self._remote_info: dict[str, Any] = {}
@@ -370,7 +380,7 @@ class RemoteColabHost:
         self,
         messages: list[dict[str, str]],
         *,
-        max_new_tokens: int = EVAL_MAX_NEW_TOKENS,
+        max_new_tokens: int | None = None,
         stop_event: threading.Event | None = None,
         mode: str = "chat",
     ) -> Iterator[StreamChunk]:
@@ -378,10 +388,11 @@ class RemoteColabHost:
             yield StreamChunk(done=True, error="No Colab LLM URL configured. Open Settings to connect your Colab server.")
             return
 
-        trimmed_msgs, trimmed, notice = trim_messages_to_budget(messages, 2400)
+        effective_max_new = max_new_tokens if max_new_tokens is not None else REMOTE_MAX_NEW_TOKENS
+        trimmed_msgs, trimmed, notice = trim_messages_to_budget(messages, self.max_input_tokens)
         payload = {
             "messages": trimmed_msgs,
-            "max_new_tokens": max_new_tokens,
+            "max_new_tokens": effective_max_new,
             "mode": mode,
             "prompt_version": self.prompt_version,
             "do_sample": False,
@@ -449,7 +460,7 @@ class Qwen7BHost:
     revision = EVAL_MODEL_REVISION
     prompt_version = EVAL_PROMPT_VERSION
 
-    def __init__(self, max_input_tokens: int = 2400) -> None:
+    def __init__(self, max_input_tokens: int = 2044) -> None:
         self.max_input_tokens = max_input_tokens
         self._model = None
         self._tok = None
@@ -720,7 +731,7 @@ class FailoverModelHost:
         self,
         messages: list[dict[str, str]],
         *,
-        max_new_tokens: int = EVAL_MAX_NEW_TOKENS,
+        max_new_tokens: int | None = None,
         stop_event: threading.Event | None = None,
         mode: str = "chat",
     ) -> Iterator[StreamChunk]:
@@ -752,5 +763,8 @@ class FailoverModelHost:
         if self.local._model is None:
             self.local.load()
         yield from self.local.stream_generate(
-            messages, max_new_tokens=max_new_tokens, stop_event=stop_event, mode=mode
+            messages,
+            max_new_tokens=max_new_tokens if max_new_tokens is not None else EVAL_MAX_NEW_TOKENS,
+            stop_event=stop_event,
+            mode=mode,
         )

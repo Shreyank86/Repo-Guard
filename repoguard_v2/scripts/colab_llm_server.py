@@ -95,7 +95,7 @@ def health(authorization: str | None = Header(default=None)):
 
 class StreamRequest(BaseModel):
     messages: list[dict[str, str]]
-    max_new_tokens: int = 512
+    max_new_tokens: int = 1024
     mode: str = "chat"
     do_sample: bool = False
 
@@ -124,7 +124,7 @@ def stream(body: StreamRequest, authorization: str | None = Header(default=None)
                         with torch.no_grad():
                             _model.generate(
                                 **inputs,
-                                max_new_tokens=min(body.max_new_tokens, 512),
+                                max_new_tokens=min(body.max_new_tokens, 1024),
                                 do_sample=False,
                                 pad_token_id=_tok.eos_token_id,
                                 streamer=streamer,
