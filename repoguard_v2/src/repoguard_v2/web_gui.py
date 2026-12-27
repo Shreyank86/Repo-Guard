@@ -15,7 +15,7 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from repoguard_v2.bugfix.live_runner import LiveBugFixRunner
-from repoguard_v2.chat.router import route_message
+from repoguard_v2.chat.router import is_new_request, route_message
 from repoguard_v2.config import PROJECT_ROOT, load_config
 from repoguard_v2.llm.host import (
     EVAL_MAX_NEW_TOKENS,
@@ -422,7 +422,21 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
             t0 = time.perf_counter()
             try:
                 emit("user_message", user_msg)
-                has_active_inv = bool(inv and inv.get("awaiting_kind"))
+                has_button_reply = bool(
+                    body.confirmed_symbol or body.reject_suggestion or body.permission_response
+                )
+                active_inv = inv if (inv and inv.get("awaiting_kind")) else None
+                if active_inv and not has_button_reply:
+                    prev_report = str((active_inv.get("state") or {}).get("bug_report", ""))
+                    if is_new_request(
+                        recorded_user,
+                        prev_bug_report=prev_report,
+                        awaiting_kind=str(active_inv.get("awaiting_kind")),
+                    ):
+                        rt.db.clear_investigation(chat_id)
+                        active_inv = None
+
+                has_active_inv = bool(active_inv)
                 route = route_message(
                     recorded_user,
                     has_project=bool(project),
@@ -434,10 +448,6 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
                     emit("status", {"label": "Investigating bug…", "route": "bugfix"})
                     idx = rt.projects.load_index(project["id"])
                     src_root = rt.projects.get_source_root(project["id"])
-                    history_msgs = rt.db.list_messages(chat_id)
-                    history_text = "\n".join(
-                        f"{m['role']}: {m['content'][:300]}" for m in history_msgs[-6:-1]
-                    )
                     res = rt.runner.run(
                         bug_report=recorded_user,
                         project_root=src_root,
@@ -446,12 +456,13 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
                         test_permission=project["test_permission"],
                         host=rt.host,
                         strictness=strictness,
-                        history_context=history_text if not has_active_inv else "",
-                        saved_state=inv["state"] if has_active_inv else None,
+                        history_context="",
+                        saved_state=active_inv["state"] if has_active_inv else None,
                         user_reply=user_text,
                         confirmed_symbol=body.confirmed_symbol,
                         reject_suggestion=body.reject_suggestion,
                         permission_response=body.permission_response,
+                        debug_dir=(rt.data_dir / "debug_prompts") if os.getenv("RG_DEBUG_PROMPTS") == "1" else None,
                         stop_event=stop_event,
                         emit=emit,
                     )

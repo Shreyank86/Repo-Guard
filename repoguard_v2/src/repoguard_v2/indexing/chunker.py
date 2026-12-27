@@ -38,6 +38,16 @@ def _slice(lines: list[str], start: int, end: int) -> str:
     return "\n".join(lines[start - 1:end])
 
 
+def full_symbol_source(source: str, symbol: Symbol) -> str:
+    """Return the complete source text of ``symbol`` from its start_line to end_line."""
+    lines = source.splitlines()
+    start = max(1, int(symbol.start_line))
+    end = min(len(lines), int(symbol.end_line))
+    if start > end:
+        return ""
+    return _slice(lines, start, end)
+
+
 def _signature(sym: Symbol, lines: list[str]) -> str:
     """First line of the definition (after decorators)."""
     for ln in range(sym.start_line, min(sym.end_line, sym.start_line + 20) + 1):

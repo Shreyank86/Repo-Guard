@@ -1,28 +1,27 @@
 """Live replacement for recorded BugFixOutcomeTable rows.
 
-Runs the exact same 8-action controller loop, exact 36-feature ``BugFixState`` vector
-(via ``to_bugfix_vector``), exact ``analyse`` / ``report_features_from_text`` /
-``_build_retrieval_feats`` / ``test_output_features`` / ``DidYouMeanEngine`` functions,
-and ``with_verify_safety_gate(..., strict_min_lambda=0.0)`` at EVERY strictness level.
+Controller parity:
+* Runs the exact same 8-action controller loop, exact 36-feature ``BugFixState`` vector
+  (via ``to_bugfix_vector``), exact ``analyse`` / ``report_features_from_text`` /
+  ``_build_retrieval_feats`` / ``test_output_features`` / ``DidYouMeanEngine`` functions,
+  and ``with_verify_safety_gate(..., strict_min_lambda=0.0)`` at EVERY strictness level.
 
-Verification rules (strict, zero false greens):
-* **Verified by tests**: requires at least one test that FAILED before the patch,
-  PASSED after the patch, and ZERO new failures/errors introduced.
-* **Declined (Couldn't fix)**: if tests can run and the patch fails any test,
-  or introduces a regression, or the model abstains / emits malformed output.
-* **Not verified**: if no failing test is available (no tests in project, all tests
-  already pass before patch, missing dependencies [named], or test permission skipped),
-  show the syntactically valid patch with a clear warning explaining why.
-
-Streaming safety rule:
-* NEVER stream raw ``bugfix-v2`` tagged output (STATUS:/FILE:/FUNCTION:/CAUSE:/code)
-  to the user. Buffer it internally while emitting only plain-language status updates.
+Live model-context improvements (do NOT affect recorded benchmark data, ``bugfix-v2``,
+the DQN checkpoint, or controller feature computation):
+1. Always expand chunk fragments (``#part1``, ``#part2``) to full function source.
+2. Recognise bare ``name()`` references, rank source above tests/docs/markdown, and trace
+   failing tests to the source functions they call.
+3. Put ONLY non-primary neighbour chunks in ``Related code:``, with callees first.
+4. Structured prompt trimming (``llm/host.py``) keeps bug report & target function whole.
+5. Never leak earlier unrelated chat messages into ``Developer clarification:``.
+6. Use ``bugfix-live-edit-v1`` exact SEARCH/REPLACE blocks (each SEARCH must match once).
+7. One repair attempt on test failure with rejected diff + new failure output.
+8. Keep rejected CAUSE & diff in step evidence on ``Couldn't fix``; optional prompt debug dump.
+9. Partial fix with 0 new failures while unrelated tests still fail -> ``Not verified`` with counts.
 """
 
 from __future__ import annotations
 
-import ast
-import difflib
 import json
 import os
 import re
@@ -39,7 +38,7 @@ from typing import Any, Callable
 import numpy as np
 import torch
 
-from repoguard_v2.analysis import analyse
+from repoguard_v2.analysis import QuestionAnalysis, analyse
 from repoguard_v2.bugfix.controller_baselines import (
     make_bugfix_rule_based,
     with_verify_safety_gate,
@@ -64,7 +63,12 @@ from repoguard_v2.bugfix.features import (
     test_output_features,
     to_bugfix_vector,
 )
-from repoguard_v2.bugfix.llm import build_bugfix_messages, parse_fix_proposal
+from repoguard_v2.bugfix.live_edit import (
+    LIVE_EDIT_PROMPT_VERSION,
+    apply_search_replace_blocks,
+    build_live_edit_messages,
+    parse_live_edit_proposal,
+)
 from repoguard_v2.bugfix.outcomes import _build_retrieval_feats
 from repoguard_v2.bugfix.sandbox import (
     IGNORE_NAMES,
@@ -72,12 +76,14 @@ from repoguard_v2.bugfix.sandbox import (
     PYTEST_PROBE_PLUGIN,
 )
 from repoguard_v2.bugfix.service import resolve_risk
-from repoguard_v2.bugfix.types import FixProposal
+from repoguard_v2.chat.router import extract_live_symbols
 from repoguard_v2.config import load_config
 from repoguard_v2.controller.dqn import DQNAgent
+from repoguard_v2.indexing.chunker import full_symbol_source
 from repoguard_v2.indexing.index_store import RepoIndex
-from repoguard_v2.llm.host import EVAL_MAX_NEW_TOKENS, ModelHost
-from repoguard_v2.retrieval.hybrid import HybridRetriever, inspect_expand
+from repoguard_v2.llm.host import ModelHost, estimate_tokens
+from repoguard_v2.retrieval.hybrid import HybridRetriever, base_id, inspect_expand
+from repoguard_v2.types import Chunk, Evidence
 
 EmitFn = Callable[[str, dict[str, Any]], None]
 
@@ -90,65 +96,344 @@ TEST_PERMISSION_MESSAGE = (
 )
 
 _MISSING_DEP_RE = re.compile(r"(?:ModuleNotFoundError|ImportError):\s*No module named ['\"]([^'\"]+)['\"]")
+_DOC_EXTS = {".md", ".rst", ".txt", ".adoc"}
 
 
 def _extract_missing_deps(output: str) -> list[str]:
     return sorted(set(_MISSING_DEP_RE.findall(output or "")))
 
 
-def _apply_function_patch(source_text: str, func_qualname: str, replacement_code: str) -> tuple[bool, str, str]:
-    """Replace a single function or Class.method in Python source using AST line spans."""
-    try:
-        tree = ast.parse(source_text)
-        rep_tree = ast.parse(replacement_code)
-    except SyntaxError as exc:
-        return False, "", f"Syntax error in patch or source: {exc.msg}"
-
-    rep_funcs = [n for n in rep_tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    if not rep_funcs:
-        return False, "", "Patch did not contain a top-level `def` or `async def`."
-
-    short = func_qualname.split(".")[-1]
-    class_part = func_qualname.split(".")[0] if "." in func_qualname else None
-
-    target_node: ast.FunctionDef | ast.AsyncFunctionDef | None = None
-    if class_part:
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef) and node.name == class_part:
-                for item in node.body:
-                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == short:
-                        target_node = item
-                        break
-    if target_node is None:
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == short:
-                target_node = node
-                break
-
-    if target_node is None:
-        return False, "", f"Could not locate function `{func_qualname}` in target file."
-
-    start_line = min(
-        [target_node.lineno] + [d.lineno for d in getattr(target_node, "decorator_list", [])]
+def _is_test_path(path: str) -> bool:
+    norm = path.replace("\\", "/").lower()
+    parts = norm.split("/")
+    name = parts[-1]
+    return (
+        any(p in ("tests", "test", "testing") for p in parts[:-1])
+        or name.startswith("test_")
+        or name.endswith("_test.py")
     )
-    end_line = getattr(target_node, "end_lineno", target_node.lineno)
 
-    lines = source_text.splitlines(keepends=True)
-    indent = " " * target_node.col_offset
-    rep_lines = replacement_code.strip("\r\n").splitlines(keepends=True)
-    indented = [
-        (indent + ln if ln.strip() else ln) if not ln.startswith(indent) else ln
-        for ln in rep_lines
-    ]
-    if indented and not indented[-1].endswith("\n"):
-        indented[-1] += "\n"
 
-    new_text = "".join(lines[: start_line - 1]) + "".join(indented) + "".join(lines[end_line:])
+def _source_tier(path: str) -> int:
+    """Rank project source (0) > tests (1) > docs/markdown/config (2)."""
+    norm = path.replace("\\", "/").lower()
+    ext = Path(norm).suffix
+    parts = norm.split("/")
+    if ext in _DOC_EXTS or any(p in ("docs", "doc") for p in parts[:-1]):
+        return 2
+    if ext not in (".py", ".pyi"):
+        return 2
+    if _is_test_path(norm):
+        return 1
+    return 0
+
+
+def expand_chunk_to_full_symbol(
+    chunk: Chunk,
+    index: RepoIndex,
+    project_root: Path,
+) -> tuple[str, int, int, bool]:
+    """Replace a chunk (including ``#part1``/``#part2`` fragments) with complete function source.
+
+    Returns ``(text, start_line, end_line, expanded)``.
+    """
+    if chunk.symbol and chunk.kind in ("function", "method"):
+        hits = [
+            s for s in index.resolve(chunk.symbol)
+            if s.file.replace("\\", "/") == chunk.file.replace("\\", "/")
+        ]
+        if hits:
+            sym = hits[0]
+            fpath = (project_root / sym.file).resolve()
+            if fpath.is_file() and project_root.resolve() in fpath.parents:
+                full_src = fpath.read_text(encoding="utf-8", errors="replace")
+                fn_text = full_symbol_source(full_src, sym)
+                if fn_text:
+                    was_fragment = "#part" in chunk.chunk_id or sym.start_line < chunk.start_line or sym.end_line > chunk.end_line
+                    return fn_text, sym.start_line, sym.end_line, was_fragment
+    return chunk.text, chunk.start_line, chunk.end_line, False
+
+
+def _format_full_chunk(
+    chunk: Chunk,
+    index: RepoIndex,
+    project_root: Path,
+    *,
+    max_single_chars: int | None = None,
+) -> tuple[str, str, bool]:
+    """Format a chunk with complete function source. Never slices inside a function!
+
+    Returns ``(block_text, warning_notice, over_budget)``.
+    """
+    text, start, end, _ = expand_chunk_to_full_symbol(chunk, index, project_root)
+    rel = chunk.file.replace("\\", "/")
+    header = f"# File: {rel} (lines {start}-{end}, symbol: {chunk.symbol or '<module>'})\n"
+    lang = "python" if rel.endswith((".py", ".pyi")) else ""
+    block = f"{header}```{lang}\n{text}\n```"
+    if max_single_chars is not None and len(block) > max_single_chars:
+        warn = (
+            f"Complete function `{chunk.symbol or rel}` ({end - start + 1} lines, ~{estimate_tokens(block)} tokens) "
+            "exceeds the preferred context chunk budget and was omitted rather than sending a partial fragment."
+        )
+        return "", warn, True
+    return block, "", False
+
+
+def _chunk_for_symbol(qualname: str, index: RepoIndex) -> Chunk | None:
+    """Prefer the canonical non-fragment chunk for a symbol, falling back to first part."""
+    non_part = [c for c in index.chunks if c.symbol == qualname and "#part" not in c.chunk_id]
+    if non_part:
+        return non_part[0]
+    any_part = [c for c in index.chunks if c.symbol == qualname]
+    return any_part[0] if any_part else None
+
+
+def live_retrieve_primary(
+    bug_report: str,
+    index: RepoIndex,
+    retriever: HybridRetriever,
+    *,
+    k: int = 4,
+) -> list[Evidence]:
+    """Source-first live retrieval recognising bare ``name()`` references.
+
+    Used ONLY to pick what the model is shown — never alters controller retrieval features.
+    """
+    qa_base = analyse(bug_report)
+    live_syms = extract_live_symbols(bug_report)
+    qa_live = QuestionAnalysis(
+        symbols=live_syms,
+        files=qa_base.files,
+        intent=qa_base.intent,
+        runtime_cue=qa_base.runtime_cue,
+        mentions_tests=qa_base.mentions_tests,
+    )
+
+    pool: list[Evidence] = []
+    seen_sym_key: set[tuple[str, str]] = set()
+
+    def _add(ev: Evidence) -> None:
+        key = (ev.chunk.file.replace("\\", "/"), ev.chunk.symbol or base_id(ev.chunk.chunk_id))
+        if key in seen_sym_key:
+            return
+        seen_sym_key.add(key)
+        pool.append(ev)
+
+    # 1. Direct symbol resolution for live symbols (incl. bare `email()`, `domain()`)
+    for ref in live_syms:
+        for sym in index.resolve(ref):
+            if _source_tier(sym.file) == 0:
+                c = _chunk_for_symbol(sym.qualname, index)
+                if c is not None:
+                    _add(Evidence(evidence_id=f"S{len(pool) + 1}", chunk=c, score=1.0, method_scores={"live_symbol": 1.0}))
+
+    # 2. Direct file hits when user names a source file
+    for fref in qa_base.files:
+        norm = fref.replace("\\", "/")
+        for c in index.chunks:
+            cf = c.file.replace("\\", "/")
+            if (cf == norm or cf.endswith("/" + norm)) and c.symbol and _source_tier(cf) == 0:
+                _add(Evidence(evidence_id=f"F{len(pool) + 1}", chunk=c, score=0.95, method_scores={"live_file": 1.0}))
+
+    # 3. Hybrid retrieval wider pool (source ranked above tests and docs/markdown)
+    for ev in retriever.search(bug_report, k=max(16, k * 4), qa=qa_live):
+        _add(ev)
+
+    # Stable sort: tier (source=0 < tests=1 < docs=2), preserving original score order within tier
+    ranked = sorted(
+        enumerate(pool),
+        key=lambda item: (_source_tier(item[1].chunk.file), -item[1].score, item[0]),
+    )
+    return [ev for _, ev in ranked[:k]]
+
+
+def trace_failing_test_sources(failing_nodeids: list[str], index: RepoIndex, *, max_funcs: int = 4) -> list[Chunk]:
+    """Use failing pytest nodeids to find the project source functions they call."""
+    out: list[Chunk] = []
+    seen: set[str] = set()
+    for nodeid in failing_nodeids:
+        # Strip parametrize suffix `[...]`
+        clean = nodeid.split("[", 1)[0].replace("\\", "/")
+        if "::" not in clean:
+            continue
+        file_part, func_part = clean.split("::", 1)
+        func_name = func_part.split("::")[-1]
+        matched_syms = [
+            s for s in index.symbols
+            if s.file.replace("\\", "/").endswith(file_part) and s.name == func_name
+        ]
+        for tsym in matched_syms:
+            for edge in index.callees_of(tsym.qualname):
+                if not edge.callee or edge.callee in seen:
+                    continue
+                targets = [s for s in index.resolve(edge.callee) if _source_tier(s.file) == 0]
+                if not targets:
+                    continue
+                c = _chunk_for_symbol(edge.callee, index)
+                if c is not None and c.symbol:
+                    seen.add(c.symbol)
+                    out.append(c)
+                    if len(out) >= max_funcs:
+                        return out
+    return out
+
+
+def build_related_callees_first(
+    primary_chunks: list[Chunk],
+    index: RepoIndex,
+    *,
+    extra_chunks: list[Chunk] | None = None,
+    max_related: int = 4,
+) -> list[Chunk]:
+    """Return ONLY non-primary neighbour chunks, with callees FIRST (matching training)."""
+    primary_keys = {
+        (c.file.replace("\\", "/"), c.symbol or base_id(c.chunk_id))
+        for c in primary_chunks
+    }
+    ordered_quals: list[str] = []
+    callees: list[str] = []
+    parents: list[str] = []
+    callers: list[str] = []
+
+    for c in primary_chunks:
+        if not c.symbol:
+            continue
+        for edge in index.callees_of(c.symbol):
+            if edge.callee:
+                callees.append(edge.callee)
+        for s in index.resolve(c.symbol):
+            if s.parent:
+                parents.append(s.parent)
+        for edge in index.callers_of(c.symbol):
+            callers.append(edge.caller)
+
+    ordered_quals = list(dict.fromkeys([*callees, *parents, *callers]))
+
+    out: list[Chunk] = []
+    seen_keys = set(primary_keys)
+
+    def _push(c: Chunk | None) -> None:
+        if c is None or _source_tier(c.file) != 0:
+            return
+        key = (c.file.replace("\\", "/"), c.symbol or base_id(c.chunk_id))
+        if key in seen_keys:
+            return
+        seen_keys.add(key)
+        out.append(c)
+
+    for q in ordered_quals:
+        _push(_chunk_for_symbol(q, index))
+        if len(out) >= max_related:
+            return out
+
+    if extra_chunks:
+        for ec in extra_chunks:
+            _push(ec)
+            if len(out) >= max_related:
+                return out
+
+    return out
+
+
+def assemble_live_contexts(
+    *,
+    primary_chunks: list[Chunk],
+    failing_nodeids: list[str],
+    index: RepoIndex,
+    project_root: Path,
+    ev2_extra: list[Chunk] | None = None,
+    max_single_chunk_chars: int = 8000,
+) -> tuple[str, str, list[str], list[str], list[str]]:
+    """Build complete-function ``code_context`` and callee-first ``related_context``.
+
+    Returns ``(code_context, related_context, primary_labels, related_labels, warnings)``.
+    """
+    # Merge failing-test source callees into primary list (keeping unique source functions)
+    merged_primary: list[Chunk] = []
+    seen_p: set[tuple[str, str]] = set()
+    for c in [*primary_chunks, *trace_failing_test_sources(failing_nodeids, index)]:
+        key = (c.file.replace("\\", "/"), c.symbol or base_id(c.chunk_id))
+        if key in seen_p:
+            continue
+        seen_p.add(key)
+        merged_primary.append(c)
+
+    # Re-sort so source files always appear before tests/docs
+    merged_primary.sort(key=lambda c: _source_tier(c.file))
+    merged_primary = merged_primary[:4]
+
+    related_chunks = build_related_callees_first(
+        merged_primary,
+        index,
+        extra_chunks=ev2_extra,
+        max_related=4,
+    )
+
+    warnings: list[str] = []
+    primary_blocks: list[str] = []
+    primary_labels: list[str] = []
+    for c in merged_primary:
+        blk, warn, over = _format_full_chunk(c, index, project_root, max_single_chars=max_single_chunk_chars)
+        if warn:
+            warnings.append(warn)
+        if not over and blk:
+            primary_blocks.append(blk)
+            primary_labels.append(f"{c.file.replace(chr(92), '/')}::{c.symbol or base_id(c.chunk_id)}")
+
+    related_blocks: list[str] = []
+    related_labels: list[str] = []
+    for c in related_chunks:
+        blk, warn, over = _format_full_chunk(c, index, project_root, max_single_chars=max_single_chunk_chars)
+        if warn:
+            warnings.append(warn)
+        if not over and blk:
+            related_blocks.append(blk)
+            related_labels.append(f"{c.file.replace(chr(92), '/')}::{c.symbol or base_id(c.chunk_id)}")
+
+    return (
+        "\n\n".join(primary_blocks),
+        "\n\n".join(related_blocks),
+        primary_labels,
+        related_labels,
+        warnings,
+    )
+
+
+def _save_debug_call(
+    debug_dir: Path | None,
+    *,
+    attempt: int,
+    messages: list[dict[str, str]],
+    raw_output: str,
+    parsed_status: str,
+    parsed_cause: str,
+    error: str = "",
+) -> None:
+    if debug_dir is None:
+        return
     try:
-        ast.parse(new_text)
-    except SyntaxError as exc:
-        return False, "", f"Patched file failed syntax check: {exc.msg}"
-    return True, new_text, ""
+        debug_dir.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        ms = int((time.time() % 1) * 1000)
+        path = debug_dir / f"{ts}_{ms:03d}_attempt{attempt}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "timestamp": time.time(),
+                    "prompt_version": LIVE_EDIT_PROMPT_VERSION,
+                    "attempt": attempt,
+                    "messages": messages,
+                    "raw_output": raw_output,
+                    "parsed_status": parsed_status,
+                    "parsed_cause": parsed_cause,
+                    "error": error,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
 
 
 @dataclass
@@ -166,11 +451,12 @@ class SandboxRunResult:
 def run_project_pytest_sandbox(
     project_root: Path,
     *,
+    patched_files: dict[str, str] | None = None,
     patch_file: str | None = None,
     patch_text: str | None = None,
-    timeout_s: int = 30,
+    timeout_s: int = 45,
 ) -> SandboxRunResult:
-    """Copy project into temp dir, optionally apply patched file, and run pytest in sandbox."""
+    """Copy project into temp dir, apply patched files, and run pytest in sandbox."""
     tmp = Path(tempfile.mkdtemp(prefix="rg_live_sb_"))
     try:
         repo_copy = tmp / "repo"
@@ -179,11 +465,17 @@ def run_project_pytest_sandbox(
             repo_copy,
             ignore=shutil.ignore_patterns(*IGNORE_NAMES),
         )
-        if patch_file and patch_text is not None:
-            dest = (repo_copy / patch_file.replace("\\", "/")).resolve()
+        files_to_write: dict[str, str] = {}
+        if patched_files:
+            files_to_write.update(patched_files)
+        elif patch_file and patch_text is not None:
+            files_to_write[patch_file] = patch_text
+
+        for rel, content in files_to_write.items():
+            dest = (repo_copy / rel.replace("\\", "/")).resolve()
             if repo_copy.resolve() in dest.parents:
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(patch_text, encoding="utf-8")
+                dest.write_text(content, encoding="utf-8")
 
         helper = tmp / "helper"
         helper.mkdir()
@@ -235,6 +527,29 @@ def run_project_pytest_sandbox(
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _chunk_to_dict(c: Chunk) -> dict[str, Any]:
+    return {
+        "chunk_id": c.chunk_id,
+        "file": c.file,
+        "symbol": c.symbol,
+        "start_line": c.start_line,
+        "end_line": c.end_line,
+    }
+
+
+def _restore_chunks(data: list[dict[str, Any]], index: RepoIndex) -> list[Chunk]:
+    out: list[Chunk] = []
+    for d in data:
+        cid = d.get("chunk_id")
+        if cid and index.chunk(cid) is not None:
+            out.append(index.chunk(cid))  # type: ignore[arg-type]
+        elif d.get("symbol"):
+            c = _chunk_for_symbol(str(d["symbol"]), index)
+            if c is not None:
+                out.append(c)
+    return out
 
 
 class LiveBugFixRunner:
@@ -308,19 +623,23 @@ class LiveBugFixRunner:
         test_permission: str,  # "ask" | "allow" | "deny"
         host: ModelHost,
         strictness: str = "balanced",
-        history_context: str = "",
+        history_context: str = "",  # Kept for signature compat; NEVER fed from unrelated earlier turns
         saved_state: dict[str, Any] | None = None,
         user_reply: str = "",
         confirmed_symbol: str | None = None,
         reject_suggestion: bool = False,
         permission_response: str | None = None,
+        debug_dir: Path | None = None,
         stop_event: threading.Event | None = None,
         emit: EmitFn = lambda _e, _d: None,
     ) -> dict[str, Any]:
+        del history_context  # Explicitly ignored: only current-investigation replies enter user_answer
         risk_key, lam = resolve_risk(strictness)
         retriever = HybridRetriever(index, self.retrieval_cfg)
         dym = DidYouMeanEngine(index)
         n_methods = len(retriever.methods)
+        if debug_dir is None and os.getenv("RG_DEBUG_PROMPTS") == "1":
+            debug_dir = project_root.parents[2] / "debug_prompts"
 
         # Initialize or restore investigation state
         if saved_state:
@@ -347,29 +666,28 @@ class LiveBugFixRunner:
             suggest_confirmed = bool(sdict.get("suggest_confirmed", False))
             confirmed_qualname = str(sdict.get("confirmed_qualname", ""))
             user_answer = str(sdict.get("user_answer", ""))
-            code_context = str(sdict.get("code_context", ""))
-            related_context = str(sdict.get("related_context", ""))
             failing_output = str(sdict.get("failing_output", ""))
             baseline_failed: list[str] = list(sdict.get("baseline_failed", []))
             baseline_errors: list[str] = list(sdict.get("baseline_errors", []))
             baseline_ran = bool(sdict.get("baseline_ran", False))
             missing_deps: list[str] = list(sdict.get("missing_deps", []))
             suggest_candidates: list[dict[str, Any]] = list(sdict.get("suggest_candidates", []))
-            ev1_chunks_data: list[dict[str, Any]] = list(sdict.get("ev1_chunks", []))
-            last_proposal_dict: dict[str, Any] | None = sdict.get("last_proposal")
+            live_primary_chunks: list[Chunk] = _restore_chunks(sdict.get("live_primary_chunks", []), index)
+            ev2_extra_chunks: list[Chunk] = _restore_chunks(sdict.get("ev2_extra_chunks", []), index)
+            last_cause = str(sdict.get("last_cause", ""))
             last_patched_file: str | None = sdict.get("last_patched_file")
             last_patched_code: str | None = sdict.get("last_patched_code")
-            last_diff: str = str(sdict.get("last_diff", ""))
-            last_verify_reason: str = str(sdict.get("last_verify_reason", ""))
+            last_diff = str(sdict.get("last_diff", ""))
+            last_verify_reason = str(sdict.get("last_verify_reason", ""))
+            partial_fix_no_regression = bool(sdict.get("partial_fix_no_regression", False))
             awaiting = sdict.get("awaiting_kind")
             trimmed_notice = str(sdict.get("trimmed_notice", ""))
 
-            # Apply user's reply to the paused action
+            # Apply user's reply to the paused action (belongs strictly to THIS investigation)
             if awaiting == "ask":
                 ans = user_reply.strip()
                 user_answer = (user_answer + "\n" + ans).strip() if user_answer else ans
                 st.dialog_feats["ask_gave_new_info"] = float(bool(ans))
-                # If the user pasted a traceback, extract exact test features from it
                 if ans and ("traceback" in ans.lower() or "assertionerror" in ans.lower() or "error:" in ans.lower()):
                     st.test_feats = test_output_features(ans)
                     failing_output = (failing_output + "\n" + ans).strip()
@@ -384,13 +702,9 @@ class LiveBugFixRunner:
                     suggest_confirmed = True
                     confirmed_qualname = confirmed_symbol
                     st.dialog_feats["suggest_confirmed"] = 1.0
-                    hits = index.resolve(confirmed_symbol)
-                    if hits:
-                        sym = hits[0]
-                        p = project_root / sym.file
-                        if p.is_file():
-                            src = p.read_text(encoding="utf-8", errors="replace")
-                            code_context = f"FILE: {sym.file}\n```python\n{src[:3500]}\n```"
+                    c = _chunk_for_symbol(confirmed_symbol, index)
+                    if c is not None:
+                        live_primary_chunks = [c]
                     st.retrieval_feats = {
                         **st.retrieval_feats,
                         "evidence_has_symbol": 1.0,
@@ -418,7 +732,11 @@ class LiveBugFixRunner:
                     "step": len(steps) + 1,
                     "action": "RUN_TEST",
                     "title": "Test permission updated",
-                    "detail": "Allowed sandbox tests for this project." if test_permission == "allow" else "Skipped running tests; valid patches will be marked Not verified.",
+                    "detail": (
+                        "Allowed sandbox tests for this project."
+                        if test_permission == "allow"
+                        else "Skipped running tests; valid patches will be marked Not verified."
+                    ),
                 })
         else:
             # Fresh step-0 computation — EXACTLY matching outcomes.py:extract_index_signals_for_case
@@ -461,20 +779,20 @@ class LiveBugFixRunner:
             steps = []
             suggest_confirmed = False
             confirmed_qualname = ""
-            user_answer = history_context.strip()
-            code_context = ""
-            related_context = ""
+            user_answer = ""  # Fix 5: NEVER seed with earlier chat history!
             failing_output = bug_report if ("traceback" in bug_report.lower() or "assertionerror" in bug_report.lower()) else ""
             baseline_failed = []
             baseline_errors = []
             baseline_ran = False
             missing_deps = []
-            ev1_chunks_data = []
-            last_proposal_dict = None
+            live_primary_chunks = []
+            ev2_extra_chunks = []
+            last_cause = ""
             last_patched_file = None
             last_patched_code = None
             last_diff = ""
             last_verify_reason = ""
+            partial_fix_no_regression = False
             trimmed_notice = ""
 
         def _serialize_state(awaiting_kind: str | None) -> dict[str, Any]:
@@ -497,20 +815,20 @@ class LiveBugFixRunner:
                 "suggest_confirmed": suggest_confirmed,
                 "confirmed_qualname": confirmed_qualname,
                 "user_answer": user_answer,
-                "code_context": code_context,
-                "related_context": related_context,
                 "failing_output": failing_output,
                 "baseline_failed": baseline_failed,
                 "baseline_errors": baseline_errors,
                 "baseline_ran": baseline_ran,
                 "missing_deps": missing_deps,
                 "suggest_candidates": suggest_candidates,
-                "ev1_chunks": ev1_chunks_data,
-                "last_proposal": last_proposal_dict,
+                "live_primary_chunks": [_chunk_to_dict(c) for c in live_primary_chunks],
+                "ev2_extra_chunks": [_chunk_to_dict(c) for c in ev2_extra_chunks],
+                "last_cause": last_cause,
                 "last_patched_file": last_patched_file,
                 "last_patched_code": last_patched_code,
                 "last_diff": last_diff,
                 "last_verify_reason": last_verify_reason,
+                "partial_fix_no_regression": partial_fix_no_regression,
                 "awaiting_kind": awaiting_kind,
                 "trimmed_notice": trimmed_notice,
             }
@@ -527,13 +845,52 @@ class LiveBugFixRunner:
             steps.append(s)
             emit("step", s)
 
+        def _call_model(
+            messages: list[dict[str, str]],
+            *,
+            attempt: int,
+        ) -> tuple[str, int, int, bool, str, str]:
+            """Buffer model response internally (NEVER stream raw edit blocks to UI)."""
+            nonlocal trimmed_notice
+            raw_parts: list[str] = []
+            pt = ct = 0
+            err = ""
+            stopped = False
+            for chunk in host.stream_generate(messages, stop_event=stop_event, mode="bugfix"):
+                if chunk.stopped:
+                    stopped = True
+                    trimmed_notice = chunk.trimmed_notice or trimmed_notice
+                    break
+                if chunk.error:
+                    err = chunk.error
+                    break
+                if chunk.text:
+                    raw_parts.append(chunk.text)
+                if chunk.done:
+                    pt = chunk.prompt_tokens
+                    ct = chunk.completion_tokens
+                    if chunk.trimmed and chunk.trimmed_notice:
+                        trimmed_notice = chunk.trimmed_notice
+                        emit("notice", {"text": trimmed_notice})
+            raw_text = "".join(raw_parts)
+            return raw_text, pt, ct, stopped, err, trimmed_notice
+
         qa = analyse(bug_report)
-        ev1_cache = None
+        ev1_cache: list[Evidence] | None = None
+        last_rejected_diff = ""
+        last_rejected_cause = ""
+        last_rejected_file = ""
 
         # Main controller loop (bounded by max_steps)
         while True:
             if stop_event is not None and stop_event.is_set():
-                return {"status": "stopped", "steps": steps, "content": "Generation stopped.", "route": "bugfix", "trimmed_notice": trimmed_notice}
+                return {
+                    "status": "stopped",
+                    "steps": steps,
+                    "content": "Generation stopped.",
+                    "route": "bugfix",
+                    "trimmed_notice": trimmed_notice,
+                }
 
             obs = to_bugfix_vector(st, self.max_steps, self.lmin, self.lmax)
             can_run_test = has_tests and test_permission != "deny" and not missing_deps
@@ -543,21 +900,25 @@ class LiveBugFixRunner:
             # -------- SEARCH --------
             if action == SEARCH:
                 emit("status", {"label": "Searching your project for relevant code…"})
+                # Training-exact retrieval features (unchanged!)
                 ev1 = retriever.search(bug_report, k=4, qa=qa)
                 ev1_cache = ev1
                 st.retrieval_feats = _build_retrieval_feats(ev1, qa.symbols, index, n_methods)
                 st.did_search = True
                 st.did_verify_fix = False
                 st.step += 1
-                ev1_chunks_data = [
-                    {"file": e.chunk.file, "symbol": e.chunk.symbol, "text": e.chunk.text, "start_line": e.chunk.start_line}
-                    for e in ev1
-                ]
-                code_context = "\n\n".join(
-                    f"FILE: {e.chunk.file}\n```python\n{e.chunk.text}\n```" for e in ev1[:3]
-                )
+
+                # Live model context: source-first + bare name() recognition
+                live_ev = live_retrieve_primary(bug_report, index, retriever, k=4)
+                live_primary_chunks = [e.chunk for e in live_ev]
                 top1 = round(st.retrieval_feats.get("retr_top1", 0.0), 2)
-                _add_step("SEARCH", "Searched project code", f"Found {len(ev1)} relevant chunk(s) (top score {top1}).", {"chunks": len(ev1), "retr_top1": top1})
+                labels = [f"{c.file}::{c.symbol or base_id(c.chunk_id)}" for c in live_primary_chunks]
+                _add_step(
+                    "SEARCH",
+                    "Searched project code",
+                    f"Found {len(live_primary_chunks)} source chunk(s) (top score {top1}).",
+                    {"chunks": len(live_primary_chunks), "retr_top1": top1, "retrieved": labels},
+                )
                 continue
 
             # -------- INSPECT --------
@@ -566,28 +927,29 @@ class LiveBugFixRunner:
                 if ev1_cache is None:
                     ev1_cache = retriever.search(bug_report, k=4, qa=qa)
                 ev2 = inspect_expand(ev1_cache, index)
+                ev1_ids = {base_id(e.chunk.chunk_id) for e in ev1_cache}
+                # Only NEW neighbours go into ev2_extra (Fix 3!)
+                ev2_extra_chunks = [e.chunk for e in ev2 if base_id(e.chunk.chunk_id) not in ev1_ids]
                 st.retrieval_feats = _build_retrieval_feats(ev2, qa.symbols, index, n_methods)
                 st.did_inspect = True
                 st.did_verify_fix = False
                 st.step += 1
-                related_context = "\n\n".join(
-                    f"FILE: {e.chunk.file}\n```python\n{e.chunk.text}\n```" for e in ev2[:4]
+                _add_step(
+                    "INSPECT",
+                    "Inspected surrounding code",
+                    f"Added {len(ev2_extra_chunks)} related neighbour chunk(s).",
+                    {"chunks": len(ev2_extra_chunks)},
                 )
-                _add_step("INSPECT", "Inspected surrounding code", f"Expanded context to {len(ev2)} chunk(s).", {"chunks": len(ev2)})
                 continue
 
             # -------- RUN_TEST --------
             if action == RUN_TEST:
                 if test_permission == "ask":
-                    # Pause ONCE per project with explicit sandbox warning
                     return {
                         "status": "waiting_user",
                         "route": "bugfix",
                         "content": TEST_PERMISSION_MESSAGE,
-                        "prompt": {
-                            "kind": "test_permission",
-                            "message": TEST_PERMISSION_MESSAGE,
-                        },
+                        "prompt": {"kind": "test_permission", "message": TEST_PERMISSION_MESSAGE},
                         "steps": steps,
                         "state": _serialize_state("test_permission"),
                         "trimmed_notice": trimmed_notice,
@@ -644,11 +1006,7 @@ class LiveBugFixRunner:
                         "status": "waiting_user",
                         "route": "bugfix",
                         "content": msg,
-                        "prompt": {
-                            "kind": "suggest",
-                            "message": msg,
-                            "candidates": suggest_candidates,
-                        },
+                        "prompt": {"kind": "suggest", "message": msg, "candidates": suggest_candidates},
                         "steps": steps,
                         "state": _serialize_state("suggest"),
                         "trimmed_notice": trimmed_notice,
@@ -675,229 +1033,296 @@ class LiveBugFixRunner:
                     "trimmed_notice": trimmed_notice,
                 }
 
-            # -------- VERIFY_FIX (NEVER streams raw bugfix-v2 output!) --------
+            # -------- VERIFY_FIX (bugfix-live-edit-v1, NEVER streams raw output!) --------
             if action == VERIFY_FIX:
-                emit("status", {"label": "Drafting a fix and verifying it…"})
-                msgs = build_bugfix_messages(
-                    bug_report=bug_report,
-                    code_context=code_context,
-                    related_context=related_context,
-                    test_output=failing_output,
-                    user_answer=user_answer,
+                if not live_primary_chunks:
+                    live_primary_chunks = [e.chunk for e in live_retrieve_primary(bug_report, index, retriever, k=4)]
+
+                failing_all = [*baseline_failed, *baseline_errors]
+                code_context, related_context, primary_labels, related_labels, ctx_warnings = assemble_live_contexts(
+                    primary_chunks=live_primary_chunks,
+                    failing_nodeids=failing_all,
+                    index=index,
+                    project_root=project_root,
+                    ev2_extra=ev2_extra_chunks,
                 )
-                raw_parts: list[str] = []
-                prompt_tok = comp_tok = 0
-                gen_err = ""
-                for chunk in host.stream_generate(
-                    msgs, stop_event=stop_event, mode="bugfix"
-                ):
-                    if chunk.stopped:
+                for w in ctx_warnings:
+                    emit("notice", {"text": w})
+                    trimmed_notice = (trimmed_notice + "\n" + w).strip() if trimmed_notice else w
+
+                partial_fix_no_regression = False
+                previous_attempt_text = ""
+                attempt_done = False
+
+                for attempt in (1, 2):
+                    emit(
+                        "status",
+                        {"label": "Drafting a targeted edit…" if attempt == 1 else "Retrying edit with test failure feedback…"},
+                    )
+                    msgs = build_live_edit_messages(
+                        bug_report=bug_report,
+                        code_context=code_context,
+                        related_context=related_context,
+                        test_output=failing_output,
+                        user_answer=user_answer,
+                        previous_attempt=previous_attempt_text,
+                    )
+                    raw_text, prompt_tok, comp_tok, stopped, gen_err, _ = _call_model(msgs, attempt=attempt)
+                    st.tokens += prompt_tok + comp_tok
+                    if stopped:
                         return {
                             "status": "stopped",
                             "route": "bugfix",
                             "content": "Generation stopped.",
                             "steps": steps,
-                            "trimmed_notice": chunk.trimmed_notice or trimmed_notice,
+                            "trimmed_notice": trimmed_notice,
                         }
-                    if chunk.error:
-                        gen_err = chunk.error
+                    if gen_err:
+                        _save_debug_call(debug_dir, attempt=attempt, messages=msgs, raw_output=raw_text, parsed_status="error", parsed_cause="", error=gen_err)
+                        return {
+                            "status": "error",
+                            "route": "bugfix",
+                            "content": gen_err,
+                            "error_text": gen_err,
+                            "outcome_badge": "declined",
+                            "steps": steps,
+                            "trimmed_notice": trimmed_notice,
+                        }
+
+                    prop = parse_live_edit_proposal(raw_text, prompt_tok, comp_tok, host.backend)
+                    _save_debug_call(
+                        debug_dir,
+                        attempt=attempt,
+                        messages=msgs,
+                        raw_output=raw_text,
+                        parsed_status=prop.status,
+                        parsed_cause=prop.cause,
+                        error=prop.format_error,
+                    )
+                    last_cause = prop.cause
+
+                    if prop.status == "insufficient_evidence":
+                        st.verify_feats = {
+                            "draft_abstained": 1.0, "draft_malformed": 0.0, "patch_applied": 0.0,
+                            "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
+                        }
+                        last_verify_reason = prop.cause or "The model indicated insufficient evidence to propose a safe fix."
+                        _add_step(
+                            "VERIFY_FIX",
+                            "Model declined to guess",
+                            last_verify_reason,
+                            {"attempt": attempt, "primary": primary_labels, "related": related_labels},
+                        )
+                        attempt_done = True
                         break
-                    if chunk.text:
-                        # BUFFER ONLY — never emit raw tagged output to client!
-                        raw_parts.append(chunk.text)
-                    if chunk.done:
-                        prompt_tok = chunk.prompt_tokens
-                        comp_tok = chunk.completion_tokens
-                        if chunk.trimmed and chunk.trimmed_notice:
-                            trimmed_notice = chunk.trimmed_notice
-                            emit("notice", {"text": trimmed_notice})
 
-                st.tokens += prompt_tok + comp_tok
-                st.did_verify_fix = True
-                st.step += 1
-
-                if gen_err:
-                    return {
-                        "status": "error",
-                        "route": "bugfix",
-                        "content": gen_err,
-                        "error_text": gen_err,
-                        "outcome_badge": "declined",
-                        "steps": steps,
-                        "trimmed_notice": trimmed_notice,
-                    }
-
-                raw_text = "".join(raw_parts)
-                prop = parse_fix_proposal(raw_text, prompt_tok, comp_tok, host.backend, "bugfix-v2")
-                last_proposal_dict = prop.to_json()
-
-                if prop.status == "insufficient_evidence":
-                    st.verify_feats = {
-                        "draft_abstained": 1.0,
-                        "draft_malformed": 0.0,
-                        "patch_applied": 0.0,
-                        "verify_pass": 0.0,
-                        "verify_fail": 0.0,
-                        "verify_inconclusive": 1.0,
-                    }
-                    last_verify_reason = prop.cause or "The model indicated insufficient evidence to propose a safe fix."
-                    _add_step("VERIFY_FIX", "Model declined to guess", last_verify_reason)
-                    continue
-
-                if prop.status != "fix" or not prop.format_ok:
-                    st.verify_feats = {
-                        "draft_abstained": 0.0,
-                        "draft_malformed": 1.0,
-                        "patch_applied": 0.0,
-                        "verify_pass": 0.0,
-                        "verify_fail": 0.0,
-                        "verify_inconclusive": 1.0,
-                    }
-                    last_verify_reason = f"Model output failed strict format parsing ({prop.format_error})."
-                    _add_step("VERIFY_FIX", "Draft format invalid", last_verify_reason)
-                    continue
-
-                # Locate target file cleanly
-                rel_file = prop.file.replace("\\", "/")
-                target_path = (project_root / rel_file).resolve()
-                if not target_path.is_file() or project_root.resolve() not in target_path.parents:
-                    # Fallback match by basename inside project
-                    hits = index.resolve(prop.function)
-                    if hits and (project_root / hits[0].file).is_file():
-                        rel_file = hits[0].file.replace("\\", "/")
-                        target_path = (project_root / rel_file).resolve()
-
-                if not target_path.is_file() or project_root.resolve() not in target_path.parents:
-                    st.verify_feats = {
-                        "draft_abstained": 0.0,
-                        "draft_malformed": 0.0,
-                        "patch_applied": 0.0,
-                        "verify_pass": 0.0,
-                        "verify_fail": 0.0,
-                        "verify_inconclusive": 1.0,
-                    }
-                    last_verify_reason = f"Target file `{prop.file}` could not be matched in this project."
-                    _add_step("VERIFY_FIX", "Could not locate target file", last_verify_reason)
-                    continue
-
-                orig_text = target_path.read_text(encoding="utf-8", errors="replace")
-                applied, patched_text, apply_err = _apply_function_patch(orig_text, prop.function, prop.replacement_code)
-                if not applied:
-                    st.verify_feats = {
-                        "draft_abstained": 0.0,
-                        "draft_malformed": 0.0,
-                        "patch_applied": 0.0,
-                        "verify_pass": 0.0,
-                        "verify_fail": 0.0,
-                        "verify_inconclusive": 1.0,
-                    }
-                    last_verify_reason = apply_err
-                    _add_step("VERIFY_FIX", "Patch could not be applied", apply_err)
-                    continue
-
-                last_patched_file = rel_file
-                last_patched_code = patched_text
-                last_diff = "".join(
-                    difflib.unified_diff(
-                        orig_text.splitlines(keepends=True),
-                        patched_text.splitlines(keepends=True),
-                        fromfile=f"a/{rel_file}",
-                        tofile=f"b/{rel_file}",
-                    )
-                )
-
-                # Strict verification: only mark verify_pass=1 if tests can run AND
-                # at least one test FAILED before, PASSED after, and ZERO new failures!
-                can_verify_with_tests = has_tests and test_permission == "allow" and not missing_deps
-                if can_verify_with_tests and not baseline_ran:
-                    base_res = run_project_pytest_sandbox(project_root)
-                    if base_res.missing_deps:
-                        missing_deps = base_res.missing_deps
-                    elif base_res.ok and not base_res.timed_out:
-                        baseline_ran = True
-                        baseline_failed = list(base_res.failed)
-                        baseline_errors = list(base_res.errors)
-
-                if can_verify_with_tests and baseline_ran:
-                    emit("status", {"label": "Testing patch in sandbox…"})
-                    after = run_project_pytest_sandbox(
-                        project_root, patch_file=rel_file, patch_text=patched_text
-                    )
-                    if after.missing_deps:
-                        missing_deps = after.missing_deps
+                    if prop.status != "fix" or not prop.format_ok:
                         st.verify_feats = {
-                            "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                            "draft_abstained": 0.0, "draft_malformed": 1.0, "patch_applied": 0.0,
                             "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
                         }
-                        last_verify_reason = f"Missing dependencies prevented verification: {', '.join(missing_deps)}."
-                        _add_step("VERIFY_FIX", "Verification skipped (missing deps)", last_verify_reason)
-                    elif not after.ok or after.timed_out:
+                        last_verify_reason = f"Model output failed edit format parsing ({prop.format_error})."
+                        _add_step("VERIFY_FIX", "Edit format invalid", last_verify_reason, {"attempt": attempt})
+                        if attempt == 1:
+                            previous_attempt_text = f"Format error: {prop.format_error}. Respond using exact <<<<<<< SEARCH / ======= / >>>>>>> REPLACE blocks."
+                            continue
+                        attempt_done = True
+                        break
+
+                    applied, patched_files, diff_text, apply_err = apply_search_replace_blocks(project_root, prop.edits)
+                    if not applied:
                         st.verify_feats = {
-                            "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                            "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 0.0,
                             "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
                         }
-                        last_verify_reason = "Post-patch test run timed out or failed to execute."
-                        _add_step("VERIFY_FIX", "Verification inconclusive", last_verify_reason)
-                    else:
+                        last_verify_reason = apply_err
+                        last_rejected_cause = prop.cause
+                        _add_step(
+                            "VERIFY_FIX",
+                            "Edit could not be applied",
+                            apply_err,
+                            {"attempt": attempt, "rejected": True, "rejected_cause": prop.cause},
+                        )
+                        if attempt == 1:
+                            previous_attempt_text = f"Previous edit failed to apply: {apply_err}\nCopy exact verbatim SEARCH lines matching once."
+                            continue
+                        attempt_done = True
+                        break
+
+                    first_file = next(iter(patched_files.keys()))
+                    last_patched_file = first_file
+                    last_patched_code = patched_files[first_file]
+                    last_diff = diff_text
+
+                    can_verify_with_tests = has_tests and test_permission == "allow" and not missing_deps
+                    if can_verify_with_tests and not baseline_ran:
+                        base_res = run_project_pytest_sandbox(project_root)
+                        if base_res.missing_deps:
+                            missing_deps = base_res.missing_deps
+                        elif base_res.ok and not base_res.timed_out:
+                            baseline_ran = True
+                            baseline_failed = list(base_res.failed)
+                            baseline_errors = list(base_res.errors)
+
+                    if can_verify_with_tests and baseline_ran:
+                        emit("status", {"label": "Testing patch in sandbox…"})
+                        after = run_project_pytest_sandbox(project_root, patched_files=patched_files)
+                        if after.missing_deps:
+                            missing_deps = after.missing_deps
+                            st.verify_feats = {
+                                "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                                "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
+                            }
+                            last_verify_reason = f"Missing dependencies prevented verification: {', '.join(missing_deps)}."
+                            _add_step("VERIFY_FIX", "Verification skipped (missing deps)", last_verify_reason, {"attempt": attempt})
+                            attempt_done = True
+                            break
+                        if not after.ok or after.timed_out:
+                            st.verify_feats = {
+                                "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                                "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
+                            }
+                            last_verify_reason = "Post-patch test run timed out or failed to execute."
+                            _add_step("VERIFY_FIX", "Verification inconclusive", last_verify_reason, {"attempt": attempt})
+                            attempt_done = True
+                            break
+
                         before_bad = set(baseline_failed) | set(baseline_errors)
                         after_bad = set(after.failed) | set(after.errors)
                         new_bad = after_bad - before_bad
                         fixed_tests = before_bad - after_bad
 
                         if before_bad and not after_bad:
-                            # STRICT VERIFIED: failed before, passed after, zero new failures!
+                            # Verified by tests: ALL previously failing tests now pass, 0 new failures!
                             st.verify_feats = {
                                 "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
                                 "verify_pass": 1.0, "verify_fail": 0.0, "verify_inconclusive": 0.0,
                             }
                             last_verify_reason = (
-                                f"Fixed {len(fixed_tests)} previously failing test(s) with zero new failures "
-                                f"({len(after.passed)} passed)."
+                                f"Fixed all {len(fixed_tests)} previously failing test(s) with zero new failures "
+                                f"({len(after.passed)} passed, 0 failed)."
                             )
-                            _add_step("VERIFY_FIX", "Patch verified by tests", last_verify_reason, {"fixed_tests": sorted(fixed_tests)})
-                        elif after_bad:
-                            # Tests ran and patch FAILED tests or caused regression -> DECLINE!
-                            st.verify_feats = {
-                                "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
-                                "verify_pass": 0.0, "verify_fail": 1.0, "verify_inconclusive": 0.0,
-                            }
-                            if new_bad:
-                                last_verify_reason = f"Patch introduced new test failure(s): {', '.join(sorted(new_bad)[:3])}."
-                            else:
-                                last_verify_reason = f"Patch did not fix failing test(s): {', '.join(sorted(after_bad)[:3])}."
-                            _add_step("VERIFY_FIX", "Patch failed tests", last_verify_reason, {"failed": sorted(after_bad)[:5]})
-                        else:
-                            # No test failed before AND none failed after -> NOT VERIFIED!
+                            _add_step(
+                                "VERIFY_FIX",
+                                "Patch verified by tests",
+                                last_verify_reason,
+                                {
+                                    "attempt": attempt,
+                                    "primary": primary_labels,
+                                    "related": related_labels,
+                                    "before_failed": len(before_bad),
+                                    "after_failed": 0,
+                                    "after_passed": len(after.passed),
+                                },
+                            )
+                            attempt_done = True
+                            break
+
+                        if fixed_tests and not new_bad and after_bad:
+                            # Fix 9: unrelated failing tests still remain, 0 new failures -> Not verified with counts!
+                            partial_fix_no_regression = True
                             st.verify_feats = {
                                 "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
                                 "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
                             }
                             last_verify_reason = (
-                                "All existing tests already passed before the patch, so no failing test could verify this fix. "
-                                "Paste a failing test or traceback to verify it."
+                                f"Fixed {len(fixed_tests)} of {len(before_bad)} previously failing test(s) with 0 new failures; "
+                                f"{len(after_bad)} unrelated test(s) still fail ({len(after.passed)} passed)."
                             )
-                            _add_step("VERIFY_FIX", "Patch not verified (no failing test)", last_verify_reason)
-                else:
-                    # Cannot run tests: no tests, permission denied, or missing dependencies -> NOT VERIFIED
-                    st.verify_feats = {
-                        "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
-                        "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
-                    }
-                    if not has_tests:
-                        last_verify_reason = "This project has no tests. Patch checked for syntax only — paste a failing test or traceback to verify."
-                    elif test_permission == "deny":
-                        last_verify_reason = "Test execution is turned off for this project. Enable it in Settings or Projects to verify fixes."
-                    elif missing_deps:
-                        last_verify_reason = f"Missing dependencies prevented running tests: {', '.join(missing_deps)}."
+                            _add_step(
+                                "VERIFY_FIX",
+                                "Partial verification (unrelated failures remain)",
+                                last_verify_reason,
+                                {
+                                    "attempt": attempt,
+                                    "primary": primary_labels,
+                                    "related": related_labels,
+                                    "before_failed": len(before_bad),
+                                    "after_failed": len(after_bad),
+                                    "fixed_count": len(fixed_tests),
+                                    "remaining": sorted(after_bad)[:5],
+                                },
+                            )
+                            attempt_done = True
+                            break
+
+                        if after_bad:
+                            # Patch failed tests or introduced regressions -> save evidence & retry once!
+                            st.verify_feats = {
+                                "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                                "verify_pass": 0.0, "verify_fail": 1.0, "verify_inconclusive": 0.0,
+                            }
+                            if new_bad:
+                                last_verify_reason = f"Patch introduced {len(new_bad)} new test failure(s): {', '.join(sorted(new_bad)[:3])}."
+                            else:
+                                last_verify_reason = f"Patch did not fix failing test(s): {', '.join(sorted(after_bad)[:3])}."
+                            last_rejected_diff = diff_text
+                            last_rejected_cause = prop.cause
+                            last_rejected_file = first_file
+                            _add_step(
+                                "VERIFY_FIX",
+                                f"Attempt {attempt} failed tests (rejected)",
+                                last_verify_reason,
+                                {
+                                    "attempt": attempt,
+                                    "rejected": True,
+                                    "rejected_cause": prop.cause,
+                                    "rejected_diff": diff_text,
+                                    "rejected_file": first_file,
+                                    "before_failed": len(before_bad),
+                                    "after_failed": len(after_bad),
+                                    "new_failures": sorted(new_bad)[:5],
+                                    "primary": primary_labels,
+                                    "related": related_labels,
+                                },
+                            )
+                            if attempt == 1:
+                                previous_attempt_text = (
+                                    f"Rejected diff (caused failures):\n{diff_text}\n\n"
+                                    f"Failure summary:\n{last_verify_reason}\n\n"
+                                    f"New test output:\n{after.output[-1500:]}"
+                                )
+                                continue
+                            attempt_done = True
+                            break
+
+                        # No failing test before AND none after -> Not verified
+                        st.verify_feats = {
+                            "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                            "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
+                        }
+                        last_verify_reason = (
+                            "All existing tests already passed before the patch, so no failing test could verify this fix. "
+                            "Paste a failing test or traceback to verify it."
+                        )
+                        _add_step("VERIFY_FIX", "Patch not verified (no failing test)", last_verify_reason, {"attempt": attempt})
+                        attempt_done = True
+                        break
                     else:
-                        last_verify_reason = "Tests could not be executed to verify this patch."
-                    _add_step("VERIFY_FIX", "Patch syntax-checked (Not verified)", last_verify_reason)
+                        st.verify_feats = {
+                            "draft_abstained": 0.0, "draft_malformed": 0.0, "patch_applied": 1.0,
+                            "verify_pass": 0.0, "verify_fail": 0.0, "verify_inconclusive": 1.0,
+                        }
+                        if not has_tests:
+                            last_verify_reason = "This project has no tests. Patch checked for syntax only — paste a failing test or traceback to verify."
+                        elif test_permission == "deny":
+                            last_verify_reason = "Test execution is turned off for this project. Enable it in Settings or Projects to verify fixes."
+                        elif missing_deps:
+                            last_verify_reason = f"Missing dependencies prevented running tests: {', '.join(missing_deps)}."
+                        else:
+                            last_verify_reason = "Tests could not be executed to verify this patch."
+                        _add_step("VERIFY_FIX", "Patch syntax-checked (Not verified)", last_verify_reason, {"attempt": attempt})
+                        attempt_done = True
+                        break
+
+                del attempt_done
+                st.did_verify_fix = True
+                st.step += 1
                 continue
 
             # -------- ANSWER_FIX --------
             if action == ANSWER_FIX:
                 if not st.did_verify_fix:
-                    # Never emit an unverified answer without first drafting it via VERIFY_FIX
                     if not mask[VERIFY_FIX]:
                         action = ABSTAIN
                     else:
@@ -905,18 +1330,15 @@ class LiveBugFixRunner:
                 if st.verify_feats.get("draft_abstained") or st.verify_feats.get("draft_malformed") or not st.verify_feats.get("patch_applied"):
                     action = ABSTAIN
                 elif st.verify_feats.get("verify_fail"):
-                    # Strict policy: if tests can run and patch fails them, DECLINE!
                     action = ABSTAIN
                 else:
                     is_verified = st.verify_feats.get("verify_pass", 0.0) >= 0.5
                     badge = "verified" if is_verified else "not_verified"
-                    cause = (last_proposal_dict or {}).get("cause", "Applied candidate patch.")
-                    fn = (last_proposal_dict or {}).get("function", "")
-                    loc = f"`{fn}` in `{last_patched_file}`" if fn else f"`{last_patched_file}`"
+                    cause = last_cause or "Applied targeted edit."
                     warning = "" if is_verified else last_verify_reason
                     content = (
                         f"{cause}\n\n"
-                        f"**Location:** {loc}\n\n"
+                        f"**File:** `{last_patched_file}`\n\n"
                         + (f"{last_verify_reason}" if is_verified else f"**Warning — Not verified:** {last_verify_reason}")
                     )
                     _add_step(
@@ -939,13 +1361,49 @@ class LiveBugFixRunner:
                         "trimmed_notice": trimmed_notice,
                     }
 
-            # -------- ABSTAIN (Couldn't fix) --------
+            # -------- ABSTAIN (Couldn't fix — or Not verified for Fix 9 partial fix!) --------
             if action == ABSTAIN:
+                if (
+                    partial_fix_no_regression
+                    and st.verify_feats.get("patch_applied", 0.0) >= 0.5
+                    and st.verify_feats.get("verify_fail", 0.0) < 0.5
+                    and last_diff
+                ):
+                    cause = last_cause or "Applied targeted edit."
+                    content = (
+                        f"{cause}\n\n"
+                        f"**File:** `{last_patched_file}`\n\n"
+                        f"**Warning — Not verified:** {last_verify_reason}"
+                    )
+                    _add_step("ANSWER_FIX", "Proposed partially verified fix", last_verify_reason)
+                    return {
+                        "status": "answered",
+                        "route": "bugfix",
+                        "content": content,
+                        "outcome_badge": "not_verified",
+                        "warning_text": last_verify_reason,
+                        "diff_text": last_diff,
+                        "patched_file_path": last_patched_file,
+                        "patched_file_code": last_patched_code,
+                        "steps": steps,
+                        "tokens_in": st.tokens,
+                        "tokens_out": 0,
+                        "trimmed_notice": trimmed_notice,
+                    }
+
                 reason = last_verify_reason or (
                     "There isn't enough verified evidence to propose a safe patch right now. "
                     "Try pasting a failing test or traceback, or narrowing the file and function name."
                 )
-                _add_step("ABSTAIN", "Declined to propose a patch", reason)
+                ev_sum: dict[str, Any] = {}
+                if last_rejected_diff:
+                    ev_sum = {
+                        "rejected": True,
+                        "rejected_cause": last_rejected_cause,
+                        "rejected_diff": last_rejected_diff,
+                        "rejected_file": last_rejected_file,
+                    }
+                _add_step("ABSTAIN", "Declined to propose a patch", reason, ev_sum)
                 return {
                     "status": "abstained",
                     "route": "bugfix",
