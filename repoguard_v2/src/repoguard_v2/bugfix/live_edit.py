@@ -259,25 +259,42 @@ def parse_live_edit_proposal(
     )
 
 
-def _match_line_ending_variants(source: str, search: str, replace: str) -> tuple[int, str, str]:
-    """Return (match_count, exact_search_in_source, adjusted_replace).
+def _match_whole_line_block(source: str, search: str, replace: str) -> tuple[int, int, int, str]:
+    """Return (match_count, start_line_idx, end_line_idx, adjusted_replace).
 
-    First tries an exact literal match (normalising CRLF -> LF).
-    If zero matches are found, tries a STRICT constant-indentation match: every non-empty
-    line must match verbatim after stripping a single uniform leading-space offset from
-    the source window. Never uses fuzzy matching; still requires EXACTLY ONE match.
+    Matches WHOLE CONTIGUOUS LINES ONLY (never partial-line substrings).
+    1. First checks exact whole-line matches (normalising CRLF -> LF).
+    2. If zero exact matches are found, checks a STRICT constant-indentation
+       whole-line match: every non-empty line must match verbatim after stripping
+       one uniform leading-space offset from the source window.
+    Always requires EXACTLY ONE match.
     """
     s_norm = search.replace("\r\n", "\n")
     r_norm = replace.replace("\r\n", "\n")
-    exact_count = source.count(s_norm)
-    if exact_count > 0:
-        return exact_count, s_norm, r_norm
-
     src_lines = source.splitlines(keepends=True)
     s_lines = s_norm.splitlines()
     if not s_lines or len(s_lines) > len(src_lines):
-        return 0, s_norm, r_norm
+        return 0, 0, 0, r_norm
 
+    n = len(s_lines)
+    # 1. Exact whole-line match
+    exact_matches = [
+        i for i in range(len(src_lines) - n + 1)
+        if [ln.rstrip("\n") for ln in src_lines[i : i + n]] == s_lines
+    ]
+    if len(exact_matches) == 1:
+        start_idx = exact_matches[0]
+        matched_block = "".join(src_lines[start_idx : start_idx + n])
+        adj_replace = r_norm
+        if matched_block.endswith("\n") and not adj_replace.endswith("\n"):
+            adj_replace += "\n"
+        elif not matched_block.endswith("\n") and adj_replace.endswith("\n"):
+            adj_replace = adj_replace[:-1]
+        return 1, start_idx, start_idx + n, adj_replace
+    if len(exact_matches) > 1:
+        return len(exact_matches), 0, 0, r_norm
+
+    # 2. Strict constant-indentation whole-line match
     def _min_indent(lines: list[str]) -> int:
         indents = [len(ln) - len(ln.lstrip(" \t")) for ln in lines if ln.strip()]
         return min(indents) if indents else 0
@@ -285,40 +302,38 @@ def _match_line_ending_variants(source: str, search: str, replace: str) -> tuple
     s_base = _min_indent(s_lines)
     s_dedent = [ln[s_base:] if ln.strip() else "" for ln in s_lines]
 
-    matches: list[tuple[int, str]] = []
-    n = len(s_lines)
+    indent_matches: list[tuple[int, str]] = []
     for i in range(len(src_lines) - n + 1):
         win = [ln.rstrip("\n") for ln in src_lines[i : i + n]]
         w_base = _min_indent(win)
         w_dedent = [ln[w_base:] if ln.strip() else "" for ln in win]
         if w_dedent == s_dedent:
-            prefix = win[[idx for idx, x in enumerate(win) if x.strip()][0]][:w_base] if any(x.strip() for x in win) else ""
-            matches.append((i, prefix))
+            first_ne = next((idx for idx, x in enumerate(win) if x.strip()), None)
+            prefix = win[first_ne][:w_base] if first_ne is not None else ""
+            indent_matches.append((i, prefix))
 
-    if len(matches) != 1:
-        return len(matches), s_norm, r_norm
+    if len(indent_matches) != 1:
+        return len(indent_matches), 0, 0, r_norm
 
-    start_idx, win_prefix = matches[0]
+    start_idx, win_prefix = indent_matches[0]
     matched_block = "".join(src_lines[start_idx : start_idx + n])
-    # Drop trailing newline on matched_block only if s_norm had none
-    if not s_norm.endswith("\n") and matched_block.endswith("\n"):
-        matched_block = matched_block[:-1]
-
     r_lines = r_norm.splitlines()
     r_base = _min_indent(r_lines)
     reindented_lines = [
         (win_prefix + ln[r_base:]) if ln.strip() else ""
         for ln in r_lines
     ]
-    adjusted_replace = "\n".join(reindented_lines) + ("\n" if matched_block.endswith("\n") else "")
-    return 1, matched_block, adjusted_replace
+    adjusted_replace = "\n".join(reindented_lines)
+    if matched_block.endswith("\n"):
+        adjusted_replace += "\n"
+    return 1, start_idx, start_idx + n, adjusted_replace
 
 
 def apply_search_replace_blocks(
     project_root: Path,
     edits: list[SearchReplaceEdit],
 ) -> tuple[bool, dict[str, str], str, str]:
-    """Apply exact-once SEARCH/REPLACE blocks to copies of files in memory, then AST-check.
+    """Apply exact-once whole-line SEARCH/REPLACE blocks to copies of files in memory, then AST-check.
 
     Returns ``(ok, patched_files, unified_diff, error_message)``.
     Original files on disk are NEVER modified.
@@ -341,15 +356,15 @@ def apply_search_replace_blocks(
             working[rel] = raw
 
         current = working[rel]
-        count, s_norm, r_norm = _match_line_ending_variants(current, edit.search, edit.replace)
+        count, s_idx, e_idx, r_norm = _match_whole_line_block(current, edit.search, edit.replace)
+        preview = edit.search.splitlines()[0][:80] if edit.search.splitlines() else edit.search[:80]
         if count == 0:
-            preview = s_norm.splitlines()[0][:80] if s_norm.splitlines() else s_norm[:80]
-            return False, {}, "", f"Edit #{idx} SEARCH block did not match `{rel}` (starting with `{preview}`)."
+            return False, {}, "", f"Edit #{idx} SEARCH block did not match whole line(s) in `{rel}` (starting with `{preview}`)."
         if count > 1:
-            preview = s_norm.splitlines()[0][:80] if s_norm.splitlines() else s_norm[:80]
             return False, {}, "", f"Edit #{idx} SEARCH block matched {count} times in `{rel}` (must match exactly once: `{preview}`)."
 
-        working[rel] = current.replace(s_norm, r_norm, 1)
+        src_lines = current.splitlines(keepends=True)
+        working[rel] = "".join(src_lines[:s_idx]) + r_norm + "".join(src_lines[e_idx:])
 
     diffs: list[str] = []
     for rel, new_text in working.items():
