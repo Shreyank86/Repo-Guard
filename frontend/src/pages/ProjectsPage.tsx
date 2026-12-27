@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { FolderGit2, RefreshCw, ShieldAlert, Trash2, Upload } from 'lucide-react'
+import { FolderGit2, RefreshCw, SearchX, ShieldAlert, Trash2, Upload } from 'lucide-react'
 import { api } from '../api/client'
 import { CodeBlock } from '../components/CodeBlock'
-import type { ProjectSummary, TestPermission } from '../types'
+import type { ProjectSummary, TestPermission, UnwantedReason } from '../types'
+
+const REASON_LABELS: Record<UnwantedReason, string> = {
+  empty: 'empty',
+  backup_or_temp: 'temp',
+  parse_error: 'syntax',
+  non_python: 'non-py',
+}
 
 function formatBytes(n: number) {
   if (n < 1024) return `${n} B`
@@ -23,13 +30,20 @@ export function ProjectsPage({
   const [files, setFiles] = useState<string[]>([])
   const [activeFile, setActiveFile] = useState<string | null>(null)
   const [fileText, setFileText] = useState('')
+  const [fileFilter, setFileFilter] = useState('')
+  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
+  const [unwantedMap, setUnwantedMap] = useState<Record<string, UnwantedReason[]>>({})
   const [busy, setBusy] = useState(false)
+  const [cleanupBusy, setCleanupBusy] = useState(false)
   const zipRef = useRef<HTMLInputElement>(null)
   const reupRef = useRef<HTMLInputElement>(null)
 
   const selected = projects.find((p) => p.id === selectedId) ?? projects[0] ?? null
 
   useEffect(() => {
+    setSelectedFiles(new Set())
+    setUnwantedMap({})
+    setFileFilter('')
     if (!selected) {
       setFiles([])
       setActiveFile(null)
@@ -109,6 +123,85 @@ export function ProjectsPage({
       onToast((err as Error).message)
     }
   }
+
+  function toggleFileSelection(path: string) {
+    setSelectedFiles((prev) => {
+      const next = new Set(prev)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+  }
+
+  async function scanUnwanted() {
+    if (!selected) return
+    setCleanupBusy(true)
+    try {
+      const candidates = await api.getUnwantedFiles(selected.id)
+      const map: Record<string, UnwantedReason[]> = {}
+      const nextSelected = new Set<string>()
+      for (const item of candidates) {
+        map[item.path] = item.reasons
+        nextSelected.add(item.path)
+      }
+      setUnwantedMap(map)
+      setSelectedFiles(nextSelected)
+      if (candidates.length === 0) {
+        onToast('No unwanted files detected.')
+      } else {
+        onToast(`Selected ${candidates.length} unwanted file${candidates.length === 1 ? '' : 's'} for review.`)
+      }
+    } catch (err) {
+      onToast((err as Error).message)
+    } finally {
+      setCleanupBusy(false)
+    }
+  }
+
+  async function deleteSelectedFiles(paths: string[]) {
+    if (!selected || paths.length === 0) return
+    const label = paths.length === 1 ? `"${paths[0]}"` : `${paths.length} selected files`
+    if (
+      !confirm(
+        `Delete ${label} from the uploaded copy of "${selected.name}" and re-index? Originals on disk stay untouched.`,
+      )
+    ) {
+      return
+    }
+    setCleanupBusy(true)
+    try {
+      const res =
+        paths.length === 1
+          ? await api.deleteProjectFile(selected.id, paths[0])
+          : await api.deleteProjectFiles(selected.id, paths)
+      const deletedSet = new Set(res.deleted)
+      setFiles(res.files)
+      setSelectedFiles((prev) => {
+        const next = new Set(prev)
+        for (const d of deletedSet) next.delete(d)
+        return next
+      })
+      setUnwantedMap((prev) => {
+        const next = { ...prev }
+        for (const d of deletedSet) delete next[d]
+        return next
+      })
+      if (activeFile && deletedSet.has(activeFile)) {
+        const nextActive = res.files.find((f) => f.endsWith('.py')) ?? res.files[0] ?? null
+        setActiveFile(nextActive)
+      }
+      await onRefreshProjects()
+      onToast(`Deleted ${res.deleted.length} file${res.deleted.length === 1 ? '' : 's'} and re-indexed.`)
+    } catch (err) {
+      onToast((err as Error).message)
+    } finally {
+      setCleanupBusy(false)
+    }
+  }
+
+  const visibleFiles = fileFilter.trim()
+    ? files.filter((f) => f.toLowerCase().includes(fileFilter.trim().toLowerCase()))
+    : files
 
   return (
     <div className="rg-page-scroll">
@@ -219,26 +312,102 @@ export function ProjectsPage({
                   </div>
                 )}
 
+                <div className="rg-cleanup-bar">
+                  <input
+                    type="search"
+                    className="rg-cleanup-input"
+                    placeholder="Filter files…"
+                    aria-label="Filter project files"
+                    value={fileFilter}
+                    onChange={(e) => setFileFilter(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="rg-btn"
+                      onClick={() => void scanUnwanted()}
+                      disabled={cleanupBusy || busy || files.length === 0}
+                    >
+                      <SearchX size={14} />
+                      Find unwanted
+                    </button>
+                    {selectedFiles.size > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="rg-btn"
+                          onClick={() => setSelectedFiles(new Set())}
+                          disabled={cleanupBusy}
+                        >
+                          Clear ({selectedFiles.size})
+                        </button>
+                        <button
+                          type="button"
+                          className="rg-btn danger"
+                          onClick={() => void deleteSelectedFiles(Array.from(selectedFiles))}
+                          disabled={cleanupBusy || busy}
+                        >
+                          <Trash2 size={14} />
+                          Delete selected ({selectedFiles.size})
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
                 <div className="rg-viewer-grid">
                   <div className="rg-file-tree">
-                    {files.map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className={`rg-file-btn ${activeFile === f ? 'active' : ''}`}
-                        onClick={() => setActiveFile(f)}
-                      >
-                        {f}
-                      </button>
-                    ))}
+                    {visibleFiles.map((f) => {
+                      const reasons = unwantedMap[f]
+                      return (
+                        <div key={f} className={`rg-file-row ${activeFile === f ? 'active' : ''}`}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${f}`}
+                            checked={selectedFiles.has(f)}
+                            onChange={() => toggleFileSelection(f)}
+                          />
+                          <button
+                            type="button"
+                            className="rg-file-btn"
+                            onClick={() => setActiveFile(f)}
+                          >
+                            {f}
+                          </button>
+                          {reasons && reasons.length > 0 && (
+                            <span className="rg-file-tag" title={reasons.join(', ')}>
+                              {REASON_LABELS[reasons[0]]}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
+                    {visibleFiles.length === 0 && (
+                      <div style={{ color: 'var(--muted)', fontSize: 12.5, padding: 8 }}>
+                        No files match filter.
+                      </div>
+                    )}
                   </div>
                   <div style={{ padding: 12, overflow: 'auto', maxHeight: '62vh' }}>
                     {activeFile ? (
-                      <CodeBlock
-                        code={fileText}
-                        title={`${activeFile} (read-only)`}
-                        language={activeFile.endsWith('.py') ? 'python' : 'text'}
-                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="rg-btn danger"
+                            onClick={() => void deleteSelectedFiles([activeFile])}
+                            disabled={cleanupBusy || busy}
+                          >
+                            <Trash2 size={14} />
+                            Delete file
+                          </button>
+                        </div>
+                        <CodeBlock
+                          code={fileText}
+                          title={`${activeFile} (read-only)`}
+                          language={activeFile.endsWith('.py') ? 'python' : 'text'}
+                        />
+                      </div>
                     ) : (
                       <div style={{ color: 'var(--muted)', padding: 20 }}>Select a file to preview.</div>
                     )}

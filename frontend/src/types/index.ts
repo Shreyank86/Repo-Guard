@@ -32,6 +32,21 @@ export interface ProjectSummary {
   updated_at: number
 }
 
+export type UnwantedReason = 'empty' | 'backup_or_temp' | 'parse_error' | 'non_python'
+
+export interface UnwantedFileCandidate {
+  path: string
+  reasons: UnwantedReason[]
+  size_bytes: number
+  language: string
+}
+
+export interface DeleteProjectFilesResult {
+  project: ProjectSummary
+  files: string[]
+  deleted: string[]
+}
+
 export interface ChatSummary {
   id: string
   project_id: string | null

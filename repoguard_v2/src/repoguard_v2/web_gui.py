@@ -44,6 +44,10 @@ class PermissionRequest(BaseModel):
     permission: Literal["ask", "allow", "deny"]
 
 
+class DeleteFilesRequest(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=3000)
+
+
 class SettingsUpdateRequest(BaseModel):
     profile_name: str | None = Field(default=None, max_length=60)
     profile_initials: str | None = Field(default=None, max_length=4)
@@ -290,6 +294,41 @@ def build_gui_router(runtime: GuiRuntime | None = None) -> APIRouter:
             raise HTTPException(404, str(exc)) from exc
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc
+
+    @router.get("/projects/{project_id}/unwanted")
+    def project_unwanted_files(project_id: str):
+        if not rt.db.get_project(project_id):
+            raise HTTPException(404, "Project not found.")
+        try:
+            return {"files": rt.projects.find_unwanted_files(project_id)}
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @router.delete("/projects/{project_id}/file")
+    def delete_project_file(project_id: str, path: str):
+        if not rt.db.get_project(project_id):
+            raise HTTPException(404, "Project not found.")
+        try:
+            return rt.projects.delete_files(project_id, [path])
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ProjectUploadError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
+
+    @router.post("/projects/{project_id}/files/delete")
+    def delete_project_files(project_id: str, body: DeleteFilesRequest):
+        if not rt.db.get_project(project_id):
+            raise HTTPException(404, "Project not found.")
+        try:
+            return rt.projects.delete_files(project_id, body.paths)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ProjectUploadError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
 
     @router.put("/projects/{project_id}/permission")
     def set_permission(project_id: str, body: PermissionRequest):

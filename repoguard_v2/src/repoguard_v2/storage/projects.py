@@ -1,4 +1,4 @@
-"""Project upload, validation, safe extraction, Python indexing, and read-only browsing."""
+"""Project upload, validation, safe extraction, Python indexing, browsing, and file cleanup."""
 
 from __future__ import annotations
 
@@ -98,8 +98,14 @@ def _detect_has_tests(files: list[str]) -> bool:
     return False
 
 
+_BACKUP_NAME_RE = re.compile(
+    r"(?:^copy(?:\s+of)?\s+|_backup\.|_copy\.|\.bak$|\.tmp$|\.orig$|\.swp$|\.swo$|\.log$|~$)",
+    re.IGNORECASE,
+)
+
+
 class ProjectStore:
-    """Manages immutable project uploads and RepoIndex artifacts on disk."""
+    """Manages project uploads, cleanup, and RepoIndex artifacts on disk."""
 
     def __init__(self, root_dir: Path, db: RepoGuardDB, cfg: dict[str, Any]) -> None:
         self.root_dir = root_dir / "projects"
@@ -107,26 +113,19 @@ class ProjectStore:
         self.db = db
         self.cfg = cfg
 
-    def _finalize_stage(
+    def _rebuild_project_from_base(
         self,
         *,
         stage: Path,
-        source: Path,
+        base: Path,
         project_id: str,
         name: str,
-        file_count: int,
         size_bytes: int,
+        empty_error_msg: str = "No indexable Python source files found in this project.",
     ) -> dict[str, Any]:
-        # Unwrap single top-level directory unless it's a Python package
-        children = list(source.iterdir())
-        base = (
-            children[0]
-            if len(children) == 1 and children[0].is_dir() and not (children[0] / "__init__.py").exists()
-            else source
-        )
         idx = build_index(base, project_id, self.cfg)
         if not idx.chunks:
-            raise ProjectUploadError("No indexable Python source files found in this project.")
+            raise ProjectUploadError(empty_error_msg)
 
         idx.save(stage / "index")
         files = sorted(f.path.replace("\\", "/") for f in idx.files)
@@ -156,6 +155,31 @@ class ProjectStore:
             size_bytes=size_bytes,
             file_count=len(files),
             has_tests=has_tests,
+        )
+
+    def _finalize_stage(
+        self,
+        *,
+        stage: Path,
+        source: Path,
+        project_id: str,
+        name: str,
+        file_count: int,
+        size_bytes: int,
+    ) -> dict[str, Any]:
+        # Unwrap single top-level directory unless it's a Python package
+        children = list(source.iterdir())
+        base = (
+            children[0]
+            if len(children) == 1 and children[0].is_dir() and not (children[0] / "__init__.py").exists()
+            else source
+        )
+        return self._rebuild_project_from_base(
+            stage=stage,
+            base=base,
+            project_id=project_id,
+            name=name,
+            size_bytes=size_bytes,
         )
 
     def import_zip(self, data: bytes, name: str, *, project_id: str | None = None) -> dict[str, Any]:
@@ -276,6 +300,100 @@ class ProjectStore:
         if root not in target.parents and target != root:
             raise PermissionError("Path escapes project directory.")
         return target.read_text(encoding="utf-8", errors="replace")
+
+    def find_unwanted_files(self, project_id: str) -> list[dict[str, Any]]:
+        """Identify candidate unwanted files (empty, backup/temp, parse error, or non-Python)."""
+        if not self.db.get_project(project_id):
+            raise FileNotFoundError("Project not found.")
+        idx = self.load_index(project_id)
+        root = self.get_source_root(project_id)
+        candidates: list[dict[str, Any]] = []
+        for sf in sorted(idx.files, key=lambda item: item.path):
+            reasons: list[str] = []
+            target = (root / sf.path).resolve()
+            if sf.size_bytes == 0:
+                reasons.append("empty")
+            elif target.is_file() and not target.read_text(encoding="utf-8", errors="replace").strip():
+                reasons.append("empty")
+            fname = sf.path.rsplit("/", 1)[-1]
+            if _BACKUP_NAME_RE.search(fname):
+                reasons.append("backup_or_temp")
+            if sf.error:
+                reasons.append("parse_error")
+            if sf.language != "python":
+                reasons.append("non_python")
+            if reasons:
+                candidates.append(
+                    {
+                        "path": sf.path,
+                        "reasons": reasons,
+                        "size_bytes": sf.size_bytes,
+                        "language": sf.language,
+                    }
+                )
+        return candidates
+
+    def delete_files(self, project_id: str, paths: list[str]) -> dict[str, Any]:
+        """Delete selected files from an uploaded project's stored copy and re-index."""
+        existing = self.db.get_project(project_id)
+        if not existing:
+            raise FileNotFoundError("Project not found.")
+        if not paths:
+            raise ProjectUploadError("Select at least one file to delete.")
+
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for raw_path in paths:
+            norm = "/".join(_validate_rel_parts(raw_path))
+            if norm not in seen:
+                seen.add(norm)
+                normalized.append(norm)
+
+        current_files = set(self.list_files(project_id))
+        for norm in normalized:
+            if norm not in current_files:
+                raise FileNotFoundError(f"File not found in project: {norm}")
+
+        source_root = self.get_source_root(project_id)
+        stage = Path(tempfile.mkdtemp(prefix=".edit-", dir=self.root_dir))
+        try:
+            stage_base = stage / "source"
+            shutil.copytree(source_root, stage_base)
+            stage_resolved = stage_base.resolve()
+
+            for norm in normalized:
+                target = (stage_base / norm).resolve()
+                if stage_resolved not in target.parents:
+                    raise PermissionError("Path escapes project directory.")
+                if target.is_file():
+                    target.unlink()
+                parent = target.parent
+                while parent != stage_resolved and parent.is_dir():
+                    if any(parent.iterdir()):
+                        break
+                    parent.rmdir()
+                    parent = parent.parent
+
+            total_bytes = sum(p.stat().st_size for p in stage_base.rglob("*") if p.is_file())
+            updated = self._rebuild_project_from_base(
+                stage=stage,
+                base=stage_base,
+                project_id=project_id,
+                name=existing["name"],
+                size_bytes=total_bytes,
+                empty_error_msg=(
+                    "Cannot delete all indexable files; at least one indexable source file "
+                    "must remain (or delete the entire project)."
+                ),
+            )
+            return {
+                "project": updated,
+                "files": self.list_files(project_id),
+                "deleted": normalized,
+            }
+        finally:
+            if stage.exists():
+                shutil.rmtree(stage, ignore_errors=True)
 
     def delete_project(self, project_id: str) -> bool:
         folder = self.root_dir / project_id

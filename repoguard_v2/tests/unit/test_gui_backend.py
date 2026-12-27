@@ -221,3 +221,51 @@ def test_did_you_mean_suggest_flow(tmp_path: Path) -> None:
     assert len(prompts) == 1
     assert prompts[0]["kind"] == "suggest"
     assert any("validate_email" in c["qualname"] for c in prompts[0]["candidates"])
+
+
+def test_find_and_delete_unwanted_files(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    z = _make_zip({
+        "pkg/app.py": "def add(a: int, b: int) -> int:\n    return a + b\n",
+        "pkg/notes.md": "# Notes\nsome docs\n",
+        "pkg/empty.py": "   \n",
+        "pkg/broken.py": "def broken(:\n    pass\n",
+        "pkg/backup_copy.txt": "old",
+    })
+    proj = client.post("/api/gui/projects", files={"archive": ("pkg.zip", z, "application/zip")}).json()
+    pid = proj["id"]
+
+    # Scan unwanted candidates
+    unwanted_res = client.get(f"/api/gui/projects/{pid}/unwanted")
+    assert unwanted_res.status_code == 200
+    by_path = {item["path"]: item["reasons"] for item in unwanted_res.json()["files"]}
+    assert "non_python" in by_path["notes.md"]
+    assert "empty" in by_path["empty.py"]
+    assert "parse_error" in by_path["broken.py"]
+    assert "non_python" in by_path["backup_copy.txt"]
+    assert "app.py" not in by_path
+
+    # Single file delete
+    del_one = client.delete(f"/api/gui/projects/{pid}/file", params={"path": "notes.md"})
+    assert del_one.status_code == 200
+    assert del_one.json()["deleted"] == ["notes.md"]
+    assert "notes.md" not in del_one.json()["files"]
+
+    # Batch delete remaining unwanted files
+    del_many = client.post(
+        f"/api/gui/projects/{pid}/files/delete",
+        json={"paths": ["empty.py", "broken.py", "backup_copy.txt"]},
+    )
+    assert del_many.status_code == 200
+    body = del_many.json()
+    assert body["files"] == ["app.py"]
+    assert body["project"]["file_count"] == 1
+
+    # Path traversal is rejected and missing file returns 404
+    assert client.post(f"/api/gui/projects/{pid}/files/delete", json={"paths": ["../escape.py"]}).status_code == 422
+    assert client.delete(f"/api/gui/projects/{pid}/file", params={"path": "missing.py"}).status_code == 404
+
+    # Deleting the last remaining indexable file is rejected without harming the project
+    last_del = client.delete(f"/api/gui/projects/{pid}/file", params={"path": "app.py"})
+    assert last_del.status_code == 422
+    assert client.get(f"/api/gui/projects/{pid}/files").json()["files"] == ["app.py"]

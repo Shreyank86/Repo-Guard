@@ -1,6 +1,7 @@
 import type {
   AnalyticsData,
   ChatSummary,
+  DeleteProjectFilesResult,
   HealthData,
   MessageItem,
   ModelStatus,
@@ -11,6 +12,7 @@ import type {
   Strictness,
   TestPermission,
   ThemeMode,
+  UnwantedFileCandidate,
 } from '../types'
 
 const BASE = '/api/gui'
@@ -95,6 +97,18 @@ export const api = {
     (await req<{ files: string[] }>(`${BASE}/projects/${projectId}/files`)).files,
   getProjectFile: (projectId: string, path: string) =>
     req<{ path: string; text: string }>(`${BASE}/projects/${projectId}/file?path=${encodeURIComponent(path)}`),
+  getUnwantedFiles: async (projectId: string) =>
+    (await req<{ files: UnwantedFileCandidate[] }>(`${BASE}/projects/${projectId}/unwanted`)).files,
+  deleteProjectFile: (projectId: string, path: string) =>
+    req<DeleteProjectFilesResult>(`${BASE}/projects/${projectId}/file?path=${encodeURIComponent(path)}`, {
+      method: 'DELETE',
+    }),
+  deleteProjectFiles: (projectId: string, paths: string[]) =>
+    req<DeleteProjectFilesResult>(`${BASE}/projects/${projectId}/files/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths }),
+    }),
   setProjectPermission: (projectId: string, permission: TestPermission) =>
     req<ProjectSummary>(`${BASE}/projects/${projectId}/permission`, {
       method: 'PUT',
