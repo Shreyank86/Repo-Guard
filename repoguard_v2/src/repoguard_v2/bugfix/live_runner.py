@@ -69,6 +69,13 @@ from repoguard_v2.bugfix.live_edit import (
     build_live_edit_messages,
     parse_live_edit_proposal,
 )
+from repoguard_v2.bugfix.live_sbfl import (
+    DEFAULT_SBFL_FORMULA,
+    SBFLRunResult,
+    SuspectFunction,
+    rank_suspects,
+    run_project_pytest_sbfl_sandbox,
+)
 from repoguard_v2.bugfix.outcomes import _build_retrieval_feats
 from repoguard_v2.bugfix.sandbox import (
     IGNORE_NAMES,
@@ -488,12 +495,14 @@ def run_project_pytest_sandbox(
             "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
             "TEMP": str(tmp),
             "TMP": str(tmp),
+            "HOME": str(tmp),
+            "USERPROFILE": str(tmp),
             "PYTHONNOUSERSITE": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": os.pathsep.join([str(helper), str(repo_copy), str(repo_copy / "src")]),
             "_RG_REPORT_JSON": str(report_json),
         }
-        cmd = [sys.executable, "-m", "pytest", "-p", "rg_probe_plugin", "--tb=short", "-q", "--no-header"]
+        cmd = [sys.executable, "-m", "pytest", "-o", "addopts=", "-p", "rg_probe_plugin", "--tb=short", "-q", "--no-header"]
         try:
             proc = subprocess.run(
                 cmd,
@@ -597,6 +606,405 @@ class LiveBugFixRunner:
         gated = with_verify_safety_gate(base, strict_min_lambda=0.0)
         return int(gated(obs, mask, shim))  # type: ignore[arg-type]
 
+    def _run_sbfl_first(
+        self,
+        *,
+        bug_report: str,
+        project_root: Path,
+        index: RepoIndex,
+        host: ModelHost,
+        formula: str,
+        size_tiebreak: bool,
+        max_suspects: int,
+        debug_dir: Path | None,
+        stop_event: threading.Event | None,
+        emit: EmitFn,
+    ) -> dict[str, Any] | None:
+        """Run tests first with SBFL tracing; try up to ``max_suspects`` complete functions (1 retry each).
+
+        Returns a final response dict when failing tests are found and localized;
+        returns ``None`` to fall through to the unchanged DQN flow when tests all pass,
+        time out, or have missing dependencies.
+        """
+        emit("status", {"label": "Running tests and tracing executed functions…"})
+        sbfl: SBFLRunResult = run_project_pytest_sbfl_sandbox(project_root)
+        if not sbfl.ok or sbfl.timed_out or sbfl.missing_deps:
+            return None
+        before_bad = set(sbfl.failed) | set(sbfl.errors)
+        if not before_bad:
+            return None
+
+        steps: list[dict[str, Any]] = []
+
+        def _add(action: str, title: str, detail: str, ev: dict[str, Any] | None = None) -> None:
+            s = {
+                "step": len(steps) + 1,
+                "action": action,
+                "title": title,
+                "detail": detail,
+                "evidence_summary": ev or {},
+                "timestamp": time.time(),
+            }
+            steps.append(s)
+            emit("step", s)
+
+        _add(
+            "RUN_TEST",
+            "Ran tests and traced coverage",
+            f"{len(sbfl.failed)} failed, {len(sbfl.errors)} error(s), {len(sbfl.passed)} passed.",
+            {"failed": len(sbfl.failed), "errors": len(sbfl.errors), "passed": len(sbfl.passed)},
+        )
+
+        suspects: list[SuspectFunction] = rank_suspects(
+            sbfl,
+            index,
+            formula=formula,
+            max_suspects=max_suspects,
+            size_tiebreak=size_tiebreak,
+            bug_report=bug_report,
+        )
+        if not suspects:
+            return None
+
+        _add(
+            "SBFL",
+            f"Ranked {len(suspects)} suspect function(s) ({formula})",
+            ", ".join(f"{s.qualname.split('.')[-1]} ({s.ef}F/{s.ep}P, {s.score:.2f})" for s in suspects),
+            {"formula": formula, "suspects": [s.to_json() for s in suspects]},
+        )
+
+        total_tokens = 0
+        trimmed_notice = ""
+        last_rejected_diff = ""
+        last_rejected_cause = ""
+        last_rejected_file = ""
+        last_reason = ""
+        best_partial: dict[str, Any] | None = None
+        best_partial_fixed = 0
+
+        for rank_idx, suspect in enumerate(suspects, start=1):
+            if stop_event is not None and stop_event.is_set():
+                return {
+                    "status": "stopped",
+                    "route": "bugfix",
+                    "content": "Generation stopped.",
+                    "steps": steps,
+                    "trimmed_notice": trimmed_notice,
+                }
+
+            target_chunk = _chunk_for_symbol(suspect.qualname, index)
+            if target_chunk is None:
+                continue
+
+            # Expand ONLY complete function source for this suspect (+ non-primary callees first)
+            code_ctx, related_ctx, primary_labels, related_labels, ctx_warnings = assemble_live_contexts(
+                primary_chunks=[target_chunk],
+                failing_nodeids=[],  # Keep this suspect as the sole primary target block
+                index=index,
+                project_root=project_root,
+            )
+            for w in ctx_warnings:
+                emit("notice", {"text": w})
+                trimmed_notice = (trimmed_notice + "\n" + w).strip() if trimmed_notice else w
+            if not code_ctx.strip():
+                _add(
+                    "VERIFY_FIX",
+                    f"Suspect {rank_idx}/{len(suspects)} skipped (exceeds chunk budget)",
+                    suspect.qualname,
+                    {"suspect": suspect.to_json()},
+                )
+                continue
+
+            cov_header = (
+                f"# Coverage: executed by {suspect.ef}/{suspect.total_failed} failing test(s) "
+                f"and {suspect.ep}/{suspect.total_passed} passing test(s) (SBFL={suspect.score:.3f})\n"
+            )
+            code_ctx = cov_header + code_ctx
+            previous_attempt_text = ""
+
+            for attempt in (1, 2):
+                emit(
+                    "status",
+                    {
+                        "label": (
+                            f"Trying suspect {rank_idx}/{len(suspects)}: {suspect.qualname.split('.')[-1]}…"
+                            if attempt == 1
+                            else f"Retrying suspect {rank_idx}/{len(suspects)}: {suspect.qualname.split('.')[-1]}…"
+                        )
+                    },
+                )
+                msgs = build_live_edit_messages(
+                    bug_report=bug_report,
+                    code_context=code_ctx,
+                    related_context=related_ctx,
+                    test_output=sbfl.output,
+                    user_answer="",
+                    previous_attempt=previous_attempt_text,
+                )
+                raw_parts: list[str] = []
+                pt = ct = 0
+                gen_err = ""
+                stopped = False
+                for chunk in host.stream_generate(msgs, stop_event=stop_event, mode="bugfix"):
+                    if chunk.stopped:
+                        stopped = True
+                        break
+                    if chunk.error:
+                        gen_err = chunk.error
+                        break
+                    if chunk.text:
+                        raw_parts.append(chunk.text)
+                    if chunk.done:
+                        pt = chunk.prompt_tokens
+                        ct = chunk.completion_tokens
+                        if chunk.trimmed and chunk.trimmed_notice:
+                            trimmed_notice = chunk.trimmed_notice
+                            emit("notice", {"text": trimmed_notice})
+
+                total_tokens += pt + ct
+                if stopped:
+                    return {
+                        "status": "stopped",
+                        "route": "bugfix",
+                        "content": "Generation stopped.",
+                        "steps": steps,
+                        "trimmed_notice": trimmed_notice,
+                    }
+                if gen_err:
+                    _save_debug_call(
+                        debug_dir,
+                        attempt=attempt,
+                        messages=msgs,
+                        raw_output="".join(raw_parts),
+                        parsed_status="error",
+                        parsed_cause="",
+                        error=gen_err,
+                    )
+                    return {
+                        "status": "error",
+                        "route": "bugfix",
+                        "content": gen_err,
+                        "error_text": gen_err,
+                        "outcome_badge": "declined",
+                        "steps": steps,
+                        "trimmed_notice": trimmed_notice,
+                    }
+
+                raw_text = "".join(raw_parts)
+                prop = parse_live_edit_proposal(raw_text, pt, ct, host.backend)
+                _save_debug_call(
+                    debug_dir,
+                    attempt=(rank_idx * 10 + attempt),
+                    messages=msgs,
+                    raw_output=raw_text,
+                    parsed_status=prop.status,
+                    parsed_cause=prop.cause,
+                    error=prop.format_error,
+                )
+
+                if prop.status == "insufficient_evidence":
+                    last_reason = prop.cause or f"Model declined on `{suspect.qualname}`."
+                    _add(
+                        "VERIFY_FIX",
+                        f"Suspect {rank_idx}/{len(suspects)} ({suspect.qualname.split('.')[-1]}): declined",
+                        last_reason,
+                        {"suspect": suspect.to_json(), "attempt": attempt, "primary": primary_labels, "related": related_labels},
+                    )
+                    break  # Move to next suspect
+
+                if prop.status != "fix" or not prop.format_ok:
+                    last_reason = f"Edit format invalid ({prop.format_error})."
+                    _add(
+                        "VERIFY_FIX",
+                        f"Suspect {rank_idx}/{len(suspects)} attempt {attempt}: format invalid",
+                        last_reason,
+                        {"suspect": suspect.to_json(), "attempt": attempt},
+                    )
+                    if attempt == 1:
+                        previous_attempt_text = f"Format error: {prop.format_error}. Respond using exact <<<<<<< SEARCH / ======= / >>>>>>> REPLACE blocks."
+                        continue
+                    break
+
+                applied, patched_files, diff_text, apply_err = apply_search_replace_blocks(project_root, prop.edits)
+                if not applied:
+                    last_reason = apply_err
+                    last_rejected_cause = prop.cause
+                    _add(
+                        "VERIFY_FIX",
+                        f"Suspect {rank_idx}/{len(suspects)} attempt {attempt}: edit failed to apply",
+                        apply_err,
+                        {"suspect": suspect.to_json(), "attempt": attempt, "rejected": True, "rejected_cause": prop.cause},
+                    )
+                    if attempt == 1:
+                        previous_attempt_text = f"Previous edit failed to apply: {apply_err}\nCopy exact verbatim SEARCH lines matching once."
+                        continue
+                    break
+
+                first_file = next(iter(patched_files.keys()))
+                emit("status", {"label": f"Testing patch on {first_file} in sandbox…"})
+                after = run_project_pytest_sandbox(project_root, patched_files=patched_files)
+                if after.missing_deps or not after.ok or after.timed_out:
+                    last_reason = (
+                        f"Missing dependencies: {', '.join(after.missing_deps)}."
+                        if after.missing_deps
+                        else "Post-patch test run timed out or failed to execute."
+                    )
+                    _add("VERIFY_FIX", f"Suspect {rank_idx}/{len(suspects)}: verification inconclusive", last_reason)
+                    break
+
+                after_bad = set(after.failed) | set(after.errors)
+                new_bad = after_bad - before_bad
+                fixed_tests = before_bad - after_bad
+
+                # Safety gate: ALL previously failing tests pass, ZERO new failures -> Verified by tests!
+                if before_bad and not after_bad:
+                    reason = (
+                        f"Fixed all {len(fixed_tests)} previously failing test(s) with zero new failures "
+                        f"({len(after.passed)} passed, 0 failed)."
+                    )
+                    _add(
+                        "VERIFY_FIX",
+                        f"Suspect {rank_idx}/{len(suspects)} ({suspect.qualname.split('.')[-1]}): verified by tests",
+                        reason,
+                        {
+                            "suspect": suspect.to_json(),
+                            "attempt": attempt,
+                            "primary": primary_labels,
+                            "related": related_labels,
+                            "before_failed": len(before_bad),
+                            "after_failed": 0,
+                            "after_passed": len(after.passed),
+                        },
+                    )
+                    _add("ANSWER_FIX", "Proposed verified fix", reason)
+                    return {
+                        "status": "answered",
+                        "route": "bugfix",
+                        "content": f"{prop.cause}\n\n**File:** `{first_file}`\n\n{reason}",
+                        "outcome_badge": "verified",
+                        "warning_text": "",
+                        "diff_text": diff_text,
+                        "patched_file_path": first_file,
+                        "patched_file_code": patched_files[first_file],
+                        "steps": steps,
+                        "tokens_in": total_tokens,
+                        "tokens_out": 0,
+                        "trimmed_notice": trimmed_notice,
+                    }
+
+                # Fix 9: partial fix with 0 new failures while unrelated tests remain -> keep best partial
+                if fixed_tests and not new_bad and after_bad:
+                    reason = (
+                        f"Fixed {len(fixed_tests)} of {len(before_bad)} previously failing test(s) with 0 new failures; "
+                        f"{len(after_bad)} unrelated test(s) still fail ({len(after.passed)} passed)."
+                    )
+                    _add(
+                        "VERIFY_FIX",
+                        f"Suspect {rank_idx}/{len(suspects)} ({suspect.qualname.split('.')[-1]}): partial fix (0 regressions)",
+                        reason,
+                        {
+                            "suspect": suspect.to_json(),
+                            "attempt": attempt,
+                            "primary": primary_labels,
+                            "related": related_labels,
+                            "before_failed": len(before_bad),
+                            "after_failed": len(after_bad),
+                            "fixed_count": len(fixed_tests),
+                        },
+                    )
+                    if len(fixed_tests) > best_partial_fixed:
+                        best_partial_fixed = len(fixed_tests)
+                        best_partial = {
+                            "cause": prop.cause,
+                            "file": first_file,
+                            "code": patched_files[first_file],
+                            "diff": diff_text,
+                            "reason": reason,
+                        }
+                    if attempt == 1:
+                        previous_attempt_text = (
+                            f"Previous patch fixed {len(fixed_tests)} test(s) with 0 regressions, "
+                            f"but {len(after_bad)} still fail:\n{diff_text}\n\n"
+                            f"Remaining failures:\n{after.output[-1500:]}"
+                        )
+                        continue
+                    break
+
+                # Failed tests or introduced regressions -> save rejected evidence & retry once!
+                if new_bad:
+                    last_reason = f"Patch introduced {len(new_bad)} new test failure(s): {', '.join(sorted(new_bad)[:3])}."
+                else:
+                    last_reason = f"Patch did not fix failing test(s): {', '.join(sorted(after_bad)[:3])}."
+                last_rejected_diff = diff_text
+                last_rejected_cause = prop.cause
+                last_rejected_file = first_file
+                _add(
+                    "VERIFY_FIX",
+                    f"Suspect {rank_idx}/{len(suspects)} attempt {attempt} failed tests (rejected)",
+                    last_reason,
+                    {
+                        "suspect": suspect.to_json(),
+                        "attempt": attempt,
+                        "rejected": True,
+                        "rejected_cause": prop.cause,
+                        "rejected_diff": diff_text,
+                        "rejected_file": first_file,
+                        "before_failed": len(before_bad),
+                        "after_failed": len(after_bad),
+                        "new_failures": sorted(new_bad)[:5],
+                        "primary": primary_labels,
+                        "related": related_labels,
+                    },
+                )
+                if attempt == 1:
+                    previous_attempt_text = (
+                        f"Rejected diff (caused failures):\n{diff_text}\n\n"
+                        f"Failure summary:\n{last_reason}\n\n"
+                        f"New test output:\n{after.output[-1500:]}"
+                    )
+                    continue
+                break
+
+        # If a zero-regression partial fix was found across the 3 suspects, return Not verified with counts
+        if best_partial is not None:
+            _add("ANSWER_FIX", "Proposed partially verified fix", best_partial["reason"])
+            return {
+                "status": "answered",
+                "route": "bugfix",
+                "content": f"{best_partial['cause']}\n\n**File:** `{best_partial['file']}`\n\n**Warning — Not verified:** {best_partial['reason']}",
+                "outcome_badge": "not_verified",
+                "warning_text": best_partial["reason"],
+                "diff_text": best_partial["diff"],
+                "patched_file_path": best_partial["file"],
+                "patched_file_code": best_partial["code"],
+                "steps": steps,
+                "tokens_in": total_tokens,
+                "tokens_out": 0,
+                "trimmed_notice": trimmed_notice,
+            }
+
+        reason = last_reason or "None of the top suspect functions produced a patch that passed the test suite."
+        ev_sum: dict[str, Any] = {}
+        if last_rejected_diff:
+            ev_sum = {
+                "rejected": True,
+                "rejected_cause": last_rejected_cause,
+                "rejected_diff": last_rejected_diff,
+                "rejected_file": last_rejected_file,
+            }
+        _add("ABSTAIN", "Declined to propose a patch", reason, ev_sum)
+        return {
+            "status": "abstained",
+            "route": "bugfix",
+            "content": f"I couldn't propose a safe fix for this.\n\n{reason}",
+            "outcome_badge": "declined",
+            "warning_text": "",
+            "steps": steps,
+            "tokens_in": total_tokens,
+            "tokens_out": 0,
+            "trimmed_notice": trimmed_notice,
+        }
+
     def _valid_mask(self, st: BugFixState, suggest_confirmed: bool, can_run_test: bool) -> np.ndarray:
         m = np.zeros(len(BUGFIX_ACTIONS), dtype=bool)
         last = st.step >= self.max_steps - 1
@@ -632,6 +1040,10 @@ class LiveBugFixRunner:
         debug_dir: Path | None = None,
         stop_event: threading.Event | None = None,
         emit: EmitFn = lambda _e, _d: None,
+        enable_sbfl_first: bool = True,
+        sbfl_formula: str = DEFAULT_SBFL_FORMULA,
+        sbfl_size_tiebreak: bool = True,
+        sbfl_max_suspects: int = 3,
     ) -> dict[str, Any]:
         del history_context  # Explicitly ignored: only current-investigation replies enter user_answer
         risk_key, lam = resolve_risk(strictness)
@@ -640,6 +1052,25 @@ class LiveBugFixRunner:
         n_methods = len(retriever.methods)
         if debug_dir is None and os.getenv("RG_DEBUG_PROMPTS") == "1":
             debug_dir = project_root.parents[2] / "debug_prompts"
+
+        # SBFL-first fast path: when tests are allowed on a fresh bug-fix request,
+        # run tests first, trace executed project functions, rank suspects by failing
+        # vs passing coverage, and try up to 3 complete functions (with 1 retry each).
+        if enable_sbfl_first and has_tests and test_permission == "allow" and not saved_state:
+            sbfl_res = self._run_sbfl_first(
+                bug_report=bug_report,
+                project_root=project_root,
+                index=index,
+                host=host,
+                formula=sbfl_formula,
+                size_tiebreak=sbfl_size_tiebreak,
+                max_suspects=sbfl_max_suspects,
+                debug_dir=debug_dir,
+                stop_event=stop_event,
+                emit=emit,
+            )
+            if sbfl_res is not None:
+                return sbfl_res
 
         # Initialize or restore investigation state
         if saved_state:

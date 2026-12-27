@@ -237,6 +237,14 @@ def test_live_edit_parser_and_exact_once_applier(tmp_path: Path) -> None:
     assert "    if len(v) > 64:\n        return False" in patched2["email_ex.py"]
     assert "+    if len(v) > 64:" in diff2
 
+    # Partial-line substring match -> MUST be rejected (whole lines only!)
+    partial = parse_live_edit_proposal(
+        "STATUS: fix\nFILE: email_ex.py\nCAUSE: partial line\n"
+        "<<<<<<< SEARCH\nlen(v) > 128\n=======\nlen(v) > 64\n>>>>>>> REPLACE"
+    )
+    ok3, _, _, err3 = apply_search_replace_blocks(tmp_path, partial.edits)
+    assert ok3 is False and "did not match" in err3
+
 
 def test_one_repair_attempt_keeps_rejected_evidence_and_debug_dump(tmp_path: Path) -> None:
     proj = tmp_path / "repo"
