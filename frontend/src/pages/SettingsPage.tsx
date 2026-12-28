@@ -322,10 +322,10 @@ export function SettingsPage({
                   />
                   <span>
                     <strong style={{ display: 'block', fontSize: 14, fontWeight: 500 }}>
-                      Fall back to local Qwen2.5-Coder-7B if Colab is unreachable
+                      Fall back to local Qwen2.5-Coder-3B if Colab is unreachable
                     </strong>
                     <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-                      Always tries the remote Colab endpoint first. Downloads and loads the local model only if remote access fails.
+                      Always tries the remote Colab 7B endpoint first. Loads the smaller local 3B model only if remote access fails.
                     </span>
                   </span>
                 </label>

@@ -3,9 +3,15 @@ import { AlertTriangle } from 'lucide-react'
 import { api } from '../api/client'
 
 interface PolicyRow {
+  n: number
+  answered: number
+  fixed: number
+  wrong_fixes: number
+  abstained: number
   fixed_rate: number
   wrong_fix_rate: number
   abstain_rate: number
+  false_abstain_rate: number
   mean_reward: number
   mean_steps: number
   coverage: number
@@ -30,8 +36,95 @@ interface Gate3Payload {
   }
 }
 
-function pct(v?: number) {
-  return v == null ? '—' : `${(v * 100).toFixed(1)}%`
+function pct(v?: number | null) {
+  return v == null || Number.isNaN(v) ? '—' : `${(v * 100).toFixed(1)}%`
+}
+
+/** Derive solvable fraction of the held-out test split from zero-wrong-fix rows. */
+function deriveSolvableFraction(std?: Record<string, Record<string, PolicyRow>>, ruleGated?: Record<string, PolicyRow>): {
+  solvFrac: number | null
+  baseN: number | null
+  baseSolv: number | null
+  baseUnsolv: number | null
+} {
+  const candidates: PolicyRow[] = []
+  if (ruleGated) candidates.push(...Object.values(ruleGated))
+  if (std?.search_test_verify) candidates.push(...Object.values(std.search_test_verify))
+  if (std?.rule_based) candidates.push(...Object.values(std.rule_based))
+  const exact = candidates.find((r) => r.n > 0 && r.wrong_fixes === 0 && r.fixed > 0 && r.false_abstain_rate < 1)
+  if (!exact) return { solvFrac: null, baseN: null, baseSolv: null, baseUnsolv: null }
+  const baseSolv = Math.round(exact.fixed / (1 - exact.false_abstain_rate))
+  const baseUnsolv = exact.n - baseSolv
+  return {
+    solvFrac: baseSolv / exact.n,
+    baseN: exact.n,
+    baseSolv,
+    baseUnsolv,
+  }
+}
+
+function renderPolicyRow(
+  key: string,
+  label: string,
+  lamLabel: string,
+  row: PolicyRow,
+  solvFrac: number | null,
+  opts?: { bold?: boolean; muted?: boolean },
+) {
+  const precision = row.answered > 0 ? row.fixed / row.answered : null
+  const nSolv = solvFrac != null ? Math.round(row.n * solvFrac) : null
+  const nUnsolv = nSolv != null ? row.n - nSolv : null
+  const solvFixedRate = nSolv && nSolv > 0 ? row.fixed / nSolv : null
+  const missedSolv = nSolv != null ? Math.round(row.false_abstain_rate * nSolv) : null
+  const unsolvAbstained = missedSolv != null ? Math.max(0, row.abstained - missedSolv) : null
+  const unsolvAbstainRate = nUnsolv && nUnsolv > 0 && unsolvAbstained != null ? unsolvAbstained / nUnsolv : null
+  const style = opts?.muted ? { color: 'var(--muted)' } : undefined
+
+  return (
+    <tr key={key} style={style}>
+      <td>{opts?.bold ? <strong>{label}</strong> : label}</td>
+      <td>{lamLabel}</td>
+      <td>
+        <strong>{pct(precision)}</strong>
+        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+          {row.fixed}/{row.answered} proposed
+        </div>
+      </td>
+      <td>
+        {nSolv != null ? (
+          <>
+            <span>{pct(solvFixedRate)}</span>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {row.fixed}/{nSolv} solvable
+            </div>
+          </>
+        ) : (
+          pct(row.fixed_rate)
+        )}
+      </td>
+      <td>
+        {nUnsolv != null && unsolvAbstained != null && missedSolv != null && nSolv != null ? (
+          <>
+            <span>
+              {unsolvAbstained}/{nUnsolv} unsolvable ({pct(unsolvAbstainRate)})
+            </span>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              + {missedSolv}/{nSolv} solvable declined ({pct(row.false_abstain_rate)})
+            </div>
+          </>
+        ) : (
+          pct(row.abstain_rate)
+        )}
+      </td>
+      <td>
+        {pct(row.wrong_fix_rate)}
+        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+          {row.wrong_fixes}/{row.n} total
+        </div>
+      </td>
+      <td>{row.mean_steps.toFixed(2)}</td>
+    </tr>
+  )
 }
 
 export function AboutPage() {
@@ -46,6 +139,12 @@ export function AboutPage() {
 
   const std = data?.main?.standard_split?.summary
   const ruleGated = data?.rule_gated_supp?.standard_split?.summary
+  const split = deriveSolvableFraction(std, ruleGated)
+  const totalCases = data?.main?.n_unique_cases
+  const totalUnsolv = data?.main?.n_unsolvable
+  const totalSolv = totalCases != null && totalUnsolv != null ? totalCases - totalUnsolv : null
+  const dqnBal = std?.dqn_val_selected_gate?.['1.0']
+  const dqnBalSolv = dqnBal && split.solvFrac != null ? Math.round(dqnBal.n * split.solvFrac) : null
 
   return (
     <div className="rg-page-scroll">
@@ -110,9 +209,29 @@ export function AboutPage() {
               <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
                 Model: <code>{data.main.provenance?.model_id}</code> at revision{' '}
                 <code>{data.main.provenance?.revision?.slice(0, 12)}</code>, prompt{' '}
-                <code>{data.main.provenance?.prompt_version}</code>. Dataset: {data.main.n_unique_cases} unique cases
-                ({data.main.n_unsolvable} unsolvable) on held-out projects.
+                <code>{data.main.provenance?.prompt_version}</code>.
               </p>
+
+              <div className="rg-stat-bar">
+                {split.baseN != null && split.baseSolv != null && split.baseUnsolv != null && (
+                  <>
+                    <div>
+                      <span>Held-out test split (per seed)</span>
+                      <strong>{split.baseN} cases ({split.baseSolv} solvable · {split.baseUnsolv} unsolvable)</strong>
+                    </div>
+                    <div>
+                      <span>Expected abstentions</span>
+                      <strong>{split.baseUnsolv}/{split.baseN} ({pct(split.baseUnsolv / split.baseN)}) should decline</strong>
+                    </div>
+                  </>
+                )}
+                {totalCases != null && totalSolv != null && totalUnsolv != null && (
+                  <div>
+                    <span>Full Gate 3 corpus</span>
+                    <strong>{totalCases} cases ({totalSolv} solvable · {totalUnsolv} unsolvable)</strong>
+                  </div>
+                )}
+              </div>
 
               <div className="rg-table-wrap">
                 <table className="rg-table">
@@ -120,11 +239,11 @@ export function AboutPage() {
                     <tr>
                       <th>Policy</th>
                       <th>Strictness (λ)</th>
-                      <th>Fixed rate</th>
-                      <th>Wrong fix rate</th>
-                      <th>Abstain rate</th>
-                      <th>Mean reward</th>
-                      <th>Mean steps</th>
+                      <th>Fix precision<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>correct / proposed</span></th>
+                      <th>Solvable fixed<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>fixed / solvable</span></th>
+                      <th>Abstentions<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>got / expected unsolvable</span></th>
+                      <th>Wrong fixes<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>wrong / all runs</span></th>
+                      <th>Avg steps</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -134,44 +253,23 @@ export function AboutPage() {
                       const rule = std.rule_based?.[lam]
                       const rGated = ruleGated?.[lam]
                       return [
-                        dqn && (
-                          <tr key={`dqn-${lam}`}>
-                            <td><strong>DQN (safety gate all)</strong></td>
-                            <td>{lbl}</td>
-                            <td>{pct(dqn.fixed_rate)}</td>
-                            <td>{pct(dqn.wrong_fix_rate)}</td>
-                            <td>{pct(dqn.abstain_rate)}</td>
-                            <td>{dqn.mean_reward.toFixed(3)}</td>
-                            <td>{dqn.mean_steps.toFixed(2)}</td>
-                          </tr>
-                        ),
-                        rGated && (
-                          <tr key={`rg-${lam}`}>
-                            <td>Rule-based (safety gate all)</td>
-                            <td>{lbl}</td>
-                            <td>{pct(rGated.fixed_rate)}</td>
-                            <td>{pct(rGated.wrong_fix_rate)}</td>
-                            <td>{pct(rGated.abstain_rate)}</td>
-                            <td>{rGated.mean_reward.toFixed(3)}</td>
-                            <td>{rGated.mean_steps.toFixed(2)}</td>
-                          </tr>
-                        ),
-                        rule && (
-                          <tr key={`r-${lam}`}>
-                            <td style={{ color: 'var(--muted)' }}>Rule-based (original)</td>
-                            <td style={{ color: 'var(--muted)' }}>{lbl}</td>
-                            <td style={{ color: 'var(--muted)' }}>{pct(rule.fixed_rate)}</td>
-                            <td style={{ color: 'var(--muted)' }}>{pct(rule.wrong_fix_rate)}</td>
-                            <td style={{ color: 'var(--muted)' }}>{pct(rule.abstain_rate)}</td>
-                            <td style={{ color: 'var(--muted)' }}>{rule.mean_reward.toFixed(3)}</td>
-                            <td style={{ color: 'var(--muted)' }}>{rule.mean_steps.toFixed(2)}</td>
-                          </tr>
-                        ),
+                        dqn && renderPolicyRow(`dqn-${lam}`, 'DQN (safety gate all)', lbl, dqn, split.solvFrac, { bold: true }),
+                        rGated && renderPolicyRow(`rg-${lam}`, 'Rule-based (safety gate all)', lbl, rGated, split.solvFrac),
+                        rule && renderPolicyRow(`r-${lam}`, 'Rule-based (original)', lbl, rule, split.solvFrac, { muted: true }),
                       ]
                     })}
                   </tbody>
                 </table>
               </div>
+
+              {dqnBal && (
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
+                  Raw JSON note: overall <code>fixed_rate</code> divides by all runs including unsolvable cases — for DQN at Balanced,{' '}
+                  <code>{dqnBal.fixed}/{dqnBal.n} = {pct(dqnBal.fixed_rate)}</code> overall equals{' '}
+                  <strong>{pct(dqnBal.answered > 0 ? dqnBal.fixed / dqnBal.answered : null)} fix precision</strong> when proposing a patch
+                  {dqnBalSolv ? <> and <strong>{pct(dqnBal.fixed / dqnBalSolv)}</strong> of solvable bugs fixed</> : null} (evaluated across 5 seeds = {dqnBal.n} runs).
+                </p>
+              )}
 
               {data.main.post_hoc_disclosure && (
                 <div className="rg-notice">

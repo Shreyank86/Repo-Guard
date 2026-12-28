@@ -3,14 +3,18 @@
 Supports three hosts behind one small interface:
 * ``SimulatedHost``   — deterministic offline host for development and automated tests.
 * ``RemoteColabHost`` — HTTP/SSE client for Qwen2.5-Coder-7B-Instruct running on Google Colab.
-* ``Qwen7BHost``      — local 4-bit nf4 host (exact Gate 3 settings; lazy, never downloads unless requested).
+* ``QwenLocalHost``   — local 4-bit nf4 host defaulting to Qwen2.5-Coder-3B-Instruct (fits 6 GB VRAM; alias ``Qwen7BHost`` kept for compatibility).
 
-Exact evaluated settings for Qwen7B (Colab or local):
+Exact evaluated settings for remote Colab Qwen7B:
 - model: Qwen/Qwen2.5-Coder-7B-Instruct
 - revision: c03e6d358207e414f1eca0bb1891e29f1db0e242
 - quantization: 4-bit nf4, bnb_4bit_use_double_quant=False, bnb_4bit_compute_dtype=torch.float16
 - max_new_tokens: 512
 - prompt_version: bugfix-v2
+
+Default local / fallback model settings (fits 6 GB laptop GPUs):
+- model: Qwen/Qwen2.5-Coder-3B-Instruct
+- revision: 488639f1ff808d1d3d0ba301aef8c11461451ec5
 """
 
 from __future__ import annotations
@@ -28,9 +32,13 @@ import httpx
 
 EVAL_MODEL_NAME = "Qwen/Qwen2.5-Coder-7B-Instruct"
 EVAL_MODEL_REVISION = "c03e6d358207e414f1eca0bb1891e29f1db0e242"
+LOCAL_MODEL_NAME = "Qwen/Qwen2.5-Coder-3B-Instruct"
+LOCAL_MODEL_REVISION = "488639f1ff808d1d3d0ba301aef8c11461451ec5"
 EVAL_PROMPT_VERSION = "bugfix-v2"
 EVAL_MAX_NEW_TOKENS = 512
 REMOTE_MAX_NEW_TOKENS = 1024
+
+_DISPATCH_LOCK = threading.Lock()
 
 
 @dataclass
@@ -660,57 +668,108 @@ class RemoteColabHost:
             yield StreamChunk(done=True, error=msg)
 
 
-class Qwen7BHost:
-    """Local 4-bit nf4 Qwen2.5-Coder-7B-Instruct host (EXACT Gate 3 settings).
+class QwenLocalHost:
+    """Local 4-bit nf4 Qwen2.5-Coder host (defaults to 3B Instruct for 6 GB GPUs).
 
-    Lazy: never downloads or touches GPU unless explicitly selected via RG_GENERATOR=qwen.
+    Lazy: never downloads or touches GPU unless explicitly selected via RG_GENERATOR=qwen
+    or triggered as a failover fallback from ``FailoverModelHost``.
+    Override via ``RG_LOCAL_MODEL`` / ``RG_LOCAL_REVISION`` if needed.
     """
 
     backend = "qwen"
-    model_id = EVAL_MODEL_NAME
-    revision = EVAL_MODEL_REVISION
+    model_id = LOCAL_MODEL_NAME
+    revision = LOCAL_MODEL_REVISION
     prompt_version = EVAL_PROMPT_VERSION
 
-    def __init__(self, max_input_tokens: int = 2044) -> None:
+    def __init__(
+        self,
+        max_input_tokens: int = 2044,
+        *,
+        model_id: str | None = None,
+        revision: str | None = None,
+    ) -> None:
         self.max_input_tokens = max_input_tokens
+        env_model = os.getenv("RG_LOCAL_MODEL", "").strip()
+        env_rev = os.getenv("RG_LOCAL_REVISION", "").strip()
+        if model_id is not None:
+            self.model_id = model_id
+            self.revision = (
+                revision
+                if revision is not None
+                else (LOCAL_MODEL_REVISION if model_id == LOCAL_MODEL_NAME else "main")
+            )
+        elif env_model:
+            self.model_id = env_model
+            self.revision = env_rev or (LOCAL_MODEL_REVISION if env_model == LOCAL_MODEL_NAME else "main")
+        else:
+            self.model_id = LOCAL_MODEL_NAME
+            self.revision = env_rev or LOCAL_MODEL_REVISION
         self._model = None
         self._tok = None
         self._state = "unavailable"
         self._load_time_s: float | None = None
         self._last_error: str | None = None
+        self._load_lock = threading.Lock()
         self._gen_lock = threading.Lock()
 
     def load(self) -> None:
-        import torch  # noqa: PLC0415
-        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig  # noqa: PLC0415
+        with self._load_lock:
+            if self._model is not None and self._state == "ready":
+                return
+            import torch  # noqa: PLC0415
+            import transformers.modeling_utils as mu  # noqa: PLC0415
+            from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig  # noqa: PLC0415
 
-        self._state = "loading"
-        self._last_error = None
-        t0 = time.perf_counter()
-        try:
-            if not torch.cuda.is_available():
-                raise RuntimeError("CUDA GPU unavailable. Use Simulated or Remote Colab host.")
-            bnb_cfg = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_quant_type="nf4",
-                bnb_4bit_use_double_quant=False,  # Exact evaluated setting
-                bnb_4bit_compute_dtype=torch.float16,
-            )
-            self._tok = AutoTokenizer.from_pretrained(self.model_id, revision=self.revision)
-            self._model = AutoModelForCausalLM.from_pretrained(
-                self.model_id,
-                revision=self.revision,
-                device_map="cuda",
-                torch_dtype=torch.float16,
-                quantization_config=bnb_cfg,
-            )
-            self._model.eval()
-            self._load_time_s = round(time.perf_counter() - t0, 2)
-            self._state = "ready"
-        except Exception as exc:
-            self._state = "error"
-            self._last_error = f"{type(exc).__name__}: {exc}"
-            self.unload()
+            self._state = "loading"
+            self._last_error = None
+            t0 = time.perf_counter()
+            try:
+                if not torch.cuda.is_available():
+                    raise RuntimeError("CUDA GPU unavailable. Use Simulated or Remote Colab host.")
+                bnb_cfg = BitsAndBytesConfig(
+                    load_in_4bit=True,
+                    bnb_4bit_quant_type="nf4",
+                    bnb_4bit_use_double_quant=False,  # Exact evaluated setting
+                    bnb_4bit_compute_dtype=torch.float16,
+                )
+                tok = AutoTokenizer.from_pretrained(self.model_id, revision=self.revision)
+                # Workaround for transformers 4.41 + accelerate 1.x mismatch where
+                # dispatch_model() calls model.to(device) on already-placed 4-bit bnb models.
+                with _DISPATCH_LOCK:
+                    orig_dispatch = mu.dispatch_model
+
+                    def _safe_dispatch(model: Any, **kw: Any) -> Any:
+                        dm = kw.get("device_map")
+                        if isinstance(dm, dict) and len(set(dm.values())) == 1:
+                            dev = next(iter(dm.values()))
+                            for mod in model.modules():
+                                for name, buf in mod._buffers.items():
+                                    if buf is not None and buf.device.type == "cpu":
+                                        mod._buffers[name] = buf.to(dev)
+                            model.hf_device_map = dict(dm)
+                            return model
+                        return orig_dispatch(model, **kw)
+
+                    mu.dispatch_model = _safe_dispatch
+                    try:
+                        model = AutoModelForCausalLM.from_pretrained(
+                            self.model_id,
+                            revision=self.revision,
+                            device_map="cuda",
+                            torch_dtype=torch.float16,
+                            quantization_config=bnb_cfg,
+                        )
+                    finally:
+                        mu.dispatch_model = orig_dispatch
+                model.eval()
+                self._tok = tok
+                self._model = model
+                self._load_time_s = round(time.perf_counter() - t0, 2)
+                self._state = "ready"
+            except Exception as exc:
+                self._state = "error"
+                self._last_error = f"{type(exc).__name__}: {exc}"
+                self.unload()
 
     def unload(self) -> None:
         self._model = None
@@ -838,6 +897,13 @@ class Qwen7BHost:
                 )
             except Exception as exc:
                 yield StreamChunk(done=True, error=f"Model generation failed: {exc}")
+            finally:
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+
+
+# Backwards-compatible alias (now defaults to local 3B Instruct).
+Qwen7BHost = QwenLocalHost
 
 
 def create_host_from_env() -> ModelHost:
@@ -849,16 +915,16 @@ def create_host_from_env() -> ModelHost:
             token=os.getenv("RG_REMOTE_TOKEN", ""),
         )
     if mode == "qwen":
-        return Qwen7BHost()
+        return QwenLocalHost()
     return SimulatedHost()
 
 
 class FailoverModelHost:
-    """Remote-first host that automatically falls back to local Qwen7BHost if Colab is unreachable.
+    """Remote-first host that automatically falls back to local QwenLocalHost (3B) if Colab is unreachable.
 
-    First preference is ALWAYS given to the configured RemoteColabHost.
+    First preference is ALWAYS given to the configured RemoteColabHost (7B).
     Only when remote is unreachable or fails during health/generation AND
-    ``auto_fallback_local`` is True does it lazily load/download local Qwen7BHost.
+    ``auto_fallback_local`` is True does it lazily load local QwenLocalHost (3B).
     """
 
     prompt_version = EVAL_PROMPT_VERSION
@@ -871,7 +937,7 @@ class FailoverModelHost:
         auto_fallback_local: bool = True,
     ) -> None:
         self.remote = RemoteColabHost(remote_url, remote_token)
-        self.local = Qwen7BHost()
+        self.local = QwenLocalHost()
         self.auto_fallback_local = auto_fallback_local
         self.fallback_active = False
         self._lock = threading.Lock()
@@ -899,7 +965,7 @@ class FailoverModelHost:
 
     def _trigger_local_load(self) -> None:
         with self._lock:
-            if self._local_loading_started:
+            if self._local_loading_started or self.local._model is not None:
                 return
             self._local_loading_started = True
         self.fallback_active = True
@@ -965,13 +1031,13 @@ class FailoverModelHost:
                 if not remote_failed:
                     return
 
-        # 2. Fall back to local Qwen7BHost (downloads & loads if not cached yet)
+        # 2. Fall back to local QwenLocalHost (3B Instruct by default)
         if not self.auto_fallback_local:
             yield StreamChunk(done=True, error=self.remote.status().last_error or "Remote Colab LLM unavailable.")
             return
 
         self.fallback_active = True
-        if self.local._model is None:
+        if self.local._model is None or self.local._state != "ready":
             self.local.load()
         yield from self.local.stream_generate(
             messages,

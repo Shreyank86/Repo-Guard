@@ -13,7 +13,17 @@ from fastapi.testclient import TestClient
 from repoguard_v2.bugfix.api import build_v3_router
 from repoguard_v2.bugfix.live_runner import TEST_PERMISSION_MESSAGE
 from repoguard_v2.chat.router import route_message
-from repoguard_v2.llm.host import FailoverModelHost, SimulatedHost, StreamChunk, trim_messages_to_budget
+from repoguard_v2.llm.host import (
+    EVAL_MODEL_NAME,
+    EVAL_MODEL_REVISION,
+    LOCAL_MODEL_NAME,
+    LOCAL_MODEL_REVISION,
+    FailoverModelHost,
+    SimulatedHost,
+    StreamChunk,
+    create_host_from_env,
+    trim_messages_to_budget,
+)
 from repoguard_v2.storage.projects import ProjectUploadError
 from repoguard_v2.web_gui import GuiRuntime, build_gui_router
 
@@ -197,6 +207,60 @@ def test_failover_prefers_remote_then_falls_back_to_local(monkeypatch) -> None:
     assert "local_stream" in calls
     assert any(c.text == "local ok" for c in out)
     assert host.fallback_active is True
+
+
+def test_local_host_defaults_to_3b_while_remote_stays_7b(monkeypatch) -> None:
+    monkeypatch.delenv("RG_LOCAL_MODEL", raising=False)
+    monkeypatch.delenv("RG_LOCAL_REVISION", raising=False)
+    host = FailoverModelHost("http://127.0.0.1:19999", auto_fallback_local=True)
+    assert host.remote.model_id == EVAL_MODEL_NAME == "Qwen/Qwen2.5-Coder-7B-Instruct"
+    assert host.remote.revision == EVAL_MODEL_REVISION == "c03e6d358207e414f1eca0bb1891e29f1db0e242"
+    assert host.local.model_id == LOCAL_MODEL_NAME == "Qwen/Qwen2.5-Coder-3B-Instruct"
+    assert host.local.revision == LOCAL_MODEL_REVISION == "488639f1ff808d1d3d0ba301aef8c11461451ec5"
+
+    monkeypatch.setenv("RG_GENERATOR", "qwen")
+    local = create_host_from_env()
+    assert local.model_id == "Qwen/Qwen2.5-Coder-3B-Instruct"
+    assert local.revision == "488639f1ff808d1d3d0ba301aef8c11461451ec5"
+
+    monkeypatch.setenv("RG_LOCAL_MODEL", "Qwen/Custom-Test")
+    custom = create_host_from_env()
+    assert custom.model_id == "Qwen/Custom-Test"
+    assert custom.revision == "main"
+
+
+def test_local_load_is_serialized_and_runs_once(monkeypatch) -> None:
+    import threading
+    import time
+
+    host = FailoverModelHost("http://127.0.0.1:19999", auto_fallback_local=True)
+    load_count = 0
+    count_lock = threading.Lock()
+
+    class _FakeLoader:
+        def __call__(self):
+            nonlocal load_count
+            with host.local._load_lock:
+                if host.local._model is not None and host.local._state == "ready":
+                    return
+                time.sleep(0.1)
+                with count_lock:
+                    load_count += 1
+                host.local._model = object()
+                host.local._state = "ready"
+
+    monkeypatch.setattr(host.local, "load", _FakeLoader())
+    monkeypatch.setattr(host.remote, "load", lambda: None)
+    monkeypatch.setattr(host.local, "stream_generate", lambda msgs, **kw: iter([StreamChunk(text="ok"), StreamChunk(done=True)]))
+
+    t1 = threading.Thread(target=host._trigger_local_load)
+    t2 = threading.Thread(target=lambda: list(host.stream_generate([{"role": "user", "content": "hi"}])))
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+    time.sleep(0.15)
+    assert load_count == 1
 
 
 def test_did_you_mean_suggest_flow(tmp_path: Path) -> None:
