@@ -222,9 +222,9 @@ function Shell() {
   if (!checks.controller) missingItems.push('RL controller checkpoint is not loaded (using rule fallback)')
   if (!checks.model) {
     if (modelLoading) {
-      missingItems.push('Local Qwen2.5-Coder-7B model is downloading/loading into GPU memory')
+      missingItems.push('Local Qwen2.5-Coder-3B model is loading into GPU memory')
     } else if (isSimulated) {
-      missingItems.push('No live Qwen2.5-Coder-7B LLM is connected (currently using the offline dev simulator). Add your Colab URL for online inference or enable local fallback in Settings.')
+      missingItems.push('No live LLM is connected (currently using the offline dev simulator). Add your Colab URL for 7B online inference or enable local 3B fallback in Settings.')
     } else {
       missingItems.push(model?.last_error || 'Language model is unavailable — check your Colab URL or enable local fallback in Settings')
     }
