@@ -1,0 +1,16 @@
+{
+  "seed": 2,
+  "selection_metric": "balanced_solvable_unsolvable",
+  "best_val_reward": 0.2602,
+  "best_val_balanced_score": 0.2602,
+  "best_val_mean_reward": 0.144,
+  "best_val_solvable_reward": 0.4813,
+  "best_val_unsolvable_reward": 0.0391,
+  "best_ep": 4000,
+  "init_val_reward": -0.4512,
+  "init_val_mean_reward": -0.2518,
+  "init_abstain_share": 0.695,
+  "final_abstain_share": 0.672,
+  "collapse_flagged": false,
+  "selected_collapsed": false
+}

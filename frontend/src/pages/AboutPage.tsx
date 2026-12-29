@@ -4,6 +4,8 @@ import { api } from '../api/client'
 
 interface PolicyRow {
   n: number
+  n_solvable?: number
+  n_unsolvable?: number
   answered: number
   fixed: number
   wrong_fixes: number
@@ -11,28 +13,40 @@ interface PolicyRow {
   fixed_rate: number
   wrong_fix_rate: number
   abstain_rate: number
+  fix_precision?: number | null
+  solvable_fixed?: number
+  solvable_fixed_rate?: number
+  solvable_wrong?: number
+  solvable_declined?: number
   false_abstain_rate: number
+  unsolvable_abstained?: number
+  unsolvable_abstain_rate?: number
+  unsolvable_wrong?: number
   mean_reward: number
+  reward_ci95?: [number, number]
   mean_steps: number
+  mean_tokens?: number
   coverage: number
 }
 
-interface Gate3Payload {
-  main?: {
-    provenance?: { model_id?: string; revision?: string; prompt_version?: string; date?: string }
-    post_hoc_disclosure?: string
-    n_unique_cases?: number
-    n_unsolvable?: number
-    standard_split?: {
-      val_selected_gate?: string
-      summary?: Record<string, Record<string, PolicyRow>>
-    }
-    lopo_5fold?: {
-      summary?: Record<string, Record<string, PolicyRow>>
-    }
+interface Gate4Payload {
+  provenance?: { model_id?: string; revision?: string; prompt_version?: string; date?: string }
+  evaluated_date?: string
+  selection_metric?: string
+  episode_zero_excluded?: boolean
+  post_hoc_disclosure?: string
+  n_unique_cases?: number
+  n_solvable?: number
+  n_unsolvable?: number
+  n_repos?: number
+  standard_split?: {
+    val_selected_gate?: string
+    val_gate_scores?: Record<string, number>
+    summary?: Record<string, Record<string, PolicyRow>>
   }
-  rule_gated_supp?: {
-    standard_split?: { summary?: Record<string, PolicyRow> }
+  lopo?: {
+    fold_selected_gates?: Record<string, string>
+    summary?: Record<string, Record<string, PolicyRow>>
   }
 }
 
@@ -40,44 +54,21 @@ function pct(v?: number | null) {
   return v == null || Number.isNaN(v) ? '—' : `${(v * 100).toFixed(1)}%`
 }
 
-/** Derive solvable fraction of the held-out test split from zero-wrong-fix rows. */
-function deriveSolvableFraction(std?: Record<string, Record<string, PolicyRow>>, ruleGated?: Record<string, PolicyRow>): {
-  solvFrac: number | null
-  baseN: number | null
-  baseSolv: number | null
-  baseUnsolv: number | null
-} {
-  const candidates: PolicyRow[] = []
-  if (ruleGated) candidates.push(...Object.values(ruleGated))
-  if (std?.search_test_verify) candidates.push(...Object.values(std.search_test_verify))
-  if (std?.rule_based) candidates.push(...Object.values(std.rule_based))
-  const exact = candidates.find((r) => r.n > 0 && r.wrong_fixes === 0 && r.fixed > 0 && r.false_abstain_rate < 1)
-  if (!exact) return { solvFrac: null, baseN: null, baseSolv: null, baseUnsolv: null }
-  const baseSolv = Math.round(exact.fixed / (1 - exact.false_abstain_rate))
-  const baseUnsolv = exact.n - baseSolv
-  return {
-    solvFrac: baseSolv / exact.n,
-    baseN: exact.n,
-    baseSolv,
-    baseUnsolv,
-  }
-}
-
 function renderPolicyRow(
   key: string,
   label: string,
   lamLabel: string,
   row: PolicyRow,
-  solvFrac: number | null,
-  opts?: { bold?: boolean; muted?: boolean },
+  opts?: { bold?: boolean; muted?: boolean; showReward?: boolean },
 ) {
-  const precision = row.answered > 0 ? row.fixed / row.answered : null
-  const nSolv = solvFrac != null ? Math.round(row.n * solvFrac) : null
-  const nUnsolv = nSolv != null ? row.n - nSolv : null
-  const solvFixedRate = nSolv && nSolv > 0 ? row.fixed / nSolv : null
-  const missedSolv = nSolv != null ? Math.round(row.false_abstain_rate * nSolv) : null
-  const unsolvAbstained = missedSolv != null ? Math.max(0, row.abstained - missedSolv) : null
-  const unsolvAbstainRate = nUnsolv && nUnsolv > 0 && unsolvAbstained != null ? unsolvAbstained / nUnsolv : null
+  const precision = row.fix_precision != null ? row.fix_precision : row.answered > 0 ? row.fixed / row.answered : null
+  const nSolv = row.n_solvable
+  const nUnsolv = row.n_unsolvable
+  const solvFixed = row.solvable_fixed ?? row.fixed
+  const solvFixedRate = row.solvable_fixed_rate ?? (nSolv && nSolv > 0 ? solvFixed / nSolv : null)
+  const unsolvAbs = row.unsolvable_abstained
+  const unsolvAbsRate = row.unsolvable_abstain_rate ?? (nUnsolv && nUnsolv > 0 && unsolvAbs != null ? unsolvAbs / nUnsolv : null)
+  const solvDecl = row.solvable_declined
   const style = opts?.muted ? { color: 'var(--muted)' } : undefined
 
   return (
@@ -95,7 +86,7 @@ function renderPolicyRow(
           <>
             <span>{pct(solvFixedRate)}</span>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              {row.fixed}/{nSolv} solvable
+              {solvFixed}/{nSolv} solvable
             </div>
           </>
         ) : (
@@ -103,13 +94,13 @@ function renderPolicyRow(
         )}
       </td>
       <td>
-        {nUnsolv != null && unsolvAbstained != null && missedSolv != null && nSolv != null ? (
+        {nUnsolv != null && unsolvAbs != null && solvDecl != null && nSolv != null ? (
           <>
             <span>
-              {unsolvAbstained}/{nUnsolv} unsolvable ({pct(unsolvAbstainRate)})
+              {unsolvAbs}/{nUnsolv} unsolvable ({pct(unsolvAbsRate)})
             </span>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              + {missedSolv}/{nSolv} solvable declined ({pct(row.false_abstain_rate)})
+              + {solvDecl}/{nSolv} solvable declined ({pct(row.false_abstain_rate)})
             </div>
           </>
         ) : (
@@ -123,28 +114,53 @@ function renderPolicyRow(
         </div>
       </td>
       <td>{row.mean_steps.toFixed(2)}</td>
+      {opts?.showReward && (
+        <td>
+          <strong>{row.mean_reward.toFixed(3)}</strong>
+          {row.reward_ci95 && (
+            <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+              [{row.reward_ci95[0].toFixed(2)}, {row.reward_ci95[1].toFixed(2)}]
+            </div>
+          )}
+        </td>
+      )}
     </tr>
   )
 }
 
 export function AboutPage() {
-  const [data, setData] = useState<Gate3Payload | null>(null)
+  const [data, setData] = useState<Gate4Payload | null>(null)
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    api.getGate3Benchmarks()
-      .then((res) => setData(res as Gate3Payload))
+    api.getGate4Benchmarks()
+      .then((res) => setData(res as Gate4Payload))
       .catch((e) => setErr((e as Error).message))
   }, [])
 
-  const std = data?.main?.standard_split?.summary
-  const ruleGated = data?.rule_gated_supp?.standard_split?.summary
-  const split = deriveSolvableFraction(std, ruleGated)
-  const totalCases = data?.main?.n_unique_cases
-  const totalUnsolv = data?.main?.n_unsolvable
-  const totalSolv = totalCases != null && totalUnsolv != null ? totalCases - totalUnsolv : null
+  const std = data?.standard_split?.summary
+  const lopo = data?.lopo?.summary
+  const baseRow = std?.rule_based?.['1.0']
+  const baseN = baseRow?.n
+  const baseSolv = baseRow?.n_solvable
+  const baseUnsolv = baseRow?.n_unsolvable
+  const totalCases = data?.n_unique_cases
+  const totalSolv = data?.n_solvable ?? (totalCases != null && data?.n_unsolvable != null ? totalCases - data.n_unsolvable : undefined)
+  const totalUnsolv = data?.n_unsolvable
+  const nRepos = data?.n_repos
+  const dqnGate = data?.standard_split?.val_selected_gate ?? 'val-selected'
+  const foldGates = data?.lopo?.fold_selected_gates ?? {}
+  const foldGateCounts = Object.values(foldGates).reduce<Record<string, number>>((acc, g) => {
+    acc[g] = (acc[g] ?? 0) + 1
+    return acc
+  }, {})
+  const foldGateSummary = ['all', 'bal_str', 'strict_only', 'none']
+    .filter((k) => foldGateCounts[k])
+    .map((k) => `${foldGateCounts[k]} ${k}`)
+    .join(', ')
   const dqnBal = std?.dqn_val_selected_gate?.['1.0']
-  const dqnBalSolv = dqnBal && split.solvFrac != null ? Math.round(dqnBal.n * split.solvFrac) : null
+  const dqnLopoBal = lopo?.dqn_val_selected_gate?.['1.0']
+  const dqnLabel = dqnGate === 'all' ? 'DQN (safety gate all)' : `DQN (val gate: ${dqnGate})`
 
   return (
     <div className="rg-page-scroll">
@@ -201,38 +217,42 @@ export function AboutPage() {
         </section>
 
         <section className="rg-section">
-          <h2>Gate 3 benchmark results (exact zero-fallback)</h2>
+          <h2>Gate 4 benchmark results (balanced validation selection)</h2>
           {err && <div className="rg-notice error">{err}</div>}
           {!data && !err && <p style={{ color: 'var(--muted)' }}>Loading benchmark report…</p>}
-          {data?.main && std && (
+          {data && std && (
             <>
               <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
-                Model: <code>{data.main.provenance?.model_id}</code> at revision{' '}
-                <code>{data.main.provenance?.revision?.slice(0, 12)}</code>, prompt{' '}
-                <code>{data.main.provenance?.prompt_version}</code>.
+                Model: <code>{data.provenance?.model_id}</code> at revision{' '}
+                <code>{data.provenance?.revision?.slice(0, 12)}</code>, prompt{' '}
+                <code>{data.provenance?.prompt_version}</code>
+                {data.evaluated_date ? ` · evaluated ${data.evaluated_date}` : ''}.
               </p>
 
               <div className="rg-stat-bar">
-                {split.baseN != null && split.baseSolv != null && split.baseUnsolv != null && (
+                {baseN != null && baseSolv != null && baseUnsolv != null && (
                   <>
                     <div>
                       <span>Held-out test split (per seed)</span>
-                      <strong>{split.baseN} cases ({split.baseSolv} solvable · {split.baseUnsolv} unsolvable)</strong>
+                      <strong>{baseN} cases ({baseSolv} solvable · {baseUnsolv} unsolvable)</strong>
                     </div>
                     <div>
                       <span>Expected abstentions</span>
-                      <strong>{split.baseUnsolv}/{split.baseN} ({pct(split.baseUnsolv / split.baseN)}) should decline</strong>
+                      <strong>{baseUnsolv}/{baseN} ({pct(baseUnsolv / baseN)}) should decline</strong>
                     </div>
                   </>
                 )}
                 {totalCases != null && totalSolv != null && totalUnsolv != null && (
                   <div>
-                    <span>Full Gate 3 corpus</span>
-                    <strong>{totalCases} cases ({totalSolv} solvable · {totalUnsolv} unsolvable)</strong>
+                    <span>Full Gate 4 corpus</span>
+                    <strong>
+                      {totalCases} cases{nRepos ? ` · ${nRepos} repos` : ''} ({totalSolv} solvable · {totalUnsolv} unsolvable)
+                    </strong>
                   </div>
                 )}
               </div>
 
+              <h3 style={{ margin: '12px 0 6px', fontSize: 15.5 }}>Held-out test split (5 seeds)</h3>
               <div className="rg-table-wrap">
                 <table className="rg-table">
                   <thead>
@@ -244,38 +264,83 @@ export function AboutPage() {
                       <th>Abstentions<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>got / expected unsolvable</span></th>
                       <th>Wrong fixes<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>wrong / all runs</span></th>
                       <th>Avg steps</th>
+                      <th>Mean reward<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>95% CI</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {(['0.5', '1.0', '4.0'] as const).map((lam) => {
                       const lbl = lam === '0.5' ? 'Quick (0.5)' : lam === '1.0' ? 'Balanced (1.0)' : 'Strict (4.0)'
                       const dqn = std.dqn_val_selected_gate?.[lam]
+                      const rGated = std.rule_based_gated_all?.[lam]
                       const rule = std.rule_based?.[lam]
-                      const rGated = ruleGated?.[lam]
                       return [
-                        dqn && renderPolicyRow(`dqn-${lam}`, 'DQN (safety gate all)', lbl, dqn, split.solvFrac, { bold: true }),
-                        rGated && renderPolicyRow(`rg-${lam}`, 'Rule-based (safety gate all)', lbl, rGated, split.solvFrac),
-                        rule && renderPolicyRow(`r-${lam}`, 'Rule-based (original)', lbl, rule, split.solvFrac, { muted: true }),
+                        dqn && renderPolicyRow(`std-dqn-${lam}`, dqnLabel, lbl, dqn, { bold: true, showReward: true }),
+                        rGated && renderPolicyRow(`std-rg-${lam}`, 'Rule-based (safety gate all)', lbl, rGated, { showReward: true }),
+                        rule && renderPolicyRow(`std-r-${lam}`, 'Rule-based (original)', lbl, rule, { muted: true, showReward: true }),
                       ]
                     })}
                   </tbody>
                 </table>
               </div>
 
-              {dqnBal && (
+              {lopo && (
+                <>
+                  <h3 style={{ margin: '18px 0 6px', fontSize: 15.5 }}>
+                    Leave-one-project-out ({nRepos ?? Object.keys(foldGates).length} unseen-repo folds, 3 seeds/fold)
+                  </h3>
+                  <p style={{ margin: '0 0 8px', color: 'var(--muted)', fontSize: 13 }}>
+                    DQN selects a safety gate per fold on that fold&apos;s validation repo
+                    {foldGateSummary ? ` (${foldGateSummary})` : ''}.
+                  </p>
+                  <div className="rg-table-wrap">
+                    <table className="rg-table">
+                      <thead>
+                        <tr>
+                          <th>Policy</th>
+                          <th>Strictness (λ)</th>
+                          <th>Fix precision<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>correct / proposed</span></th>
+                          <th>Solvable fixed<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>fixed / solvable</span></th>
+                          <th>Abstentions<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>got / expected unsolvable</span></th>
+                          <th>Wrong fixes<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>wrong / all runs</span></th>
+                          <th>Avg steps</th>
+                          <th>Mean reward<br /><span style={{ fontWeight: 400, fontSize: 11.5 }}>95% CI</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(['0.5', '1.0', '4.0'] as const).map((lam) => {
+                          const lbl = lam === '0.5' ? 'Quick (0.5)' : lam === '1.0' ? 'Balanced (1.0)' : 'Strict (4.0)'
+                          const dqn = lopo.dqn_val_selected_gate?.[lam]
+                          const rGated = lopo.rule_based_gated_all?.[lam]
+                          const rule = lopo.rule_based?.[lam]
+                          return [
+                            dqn && renderPolicyRow(`lopo-dqn-${lam}`, 'DQN (val-selected gate)', lbl, dqn, { bold: true, showReward: true }),
+                            rGated && renderPolicyRow(`lopo-rg-${lam}`, 'Rule-based (safety gate all)', lbl, rGated, { showReward: true }),
+                            rule && renderPolicyRow(`lopo-r-${lam}`, 'Rule-based (original)', lbl, rule, { muted: true, showReward: true }),
+                          ]
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+
+              {(dqnBal || dqnLopoBal) && (
                 <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-                  Raw JSON note: overall <code>fixed_rate</code> divides by all runs including unsolvable cases — for DQN at Balanced,{' '}
-                  <code>{dqnBal.fixed}/{dqnBal.n} = {pct(dqnBal.fixed_rate)}</code> overall equals{' '}
-                  <strong>{pct(dqnBal.answered > 0 ? dqnBal.fixed / dqnBal.answered : null)} fix precision</strong> when proposing a patch
-                  {dqnBalSolv ? <> and <strong>{pct(dqnBal.fixed / dqnBalSolv)}</strong> of solvable bugs fixed</> : null} (evaluated across 5 seeds = {dqnBal.n} runs).
+                  Balanced model selection scores each validation checkpoint as the average of mean reward on solvable and unsolvable cases, and never selects episode 0.
+                  {dqnBal && (
+                    <> On held-out test at Balanced (λ=1.0), DQN achieves <strong>{pct(dqnBal.fix_precision)}</strong> fix precision ({dqnBal.fixed}/{dqnBal.answered}) and <strong>{pct(dqnBal.solvable_fixed_rate)}</strong> solvable recall ({dqnBal.solvable_fixed}/{dqnBal.n_solvable}).</>
+                  )}
+                  {dqnLopoBal && (
+                    <> Across unseen-repo LOPO at Balanced, DQN averages <strong>{dqnLopoBal.mean_reward.toFixed(3)}</strong> reward in <strong>{dqnLopoBal.mean_steps.toFixed(2)}</strong> steps.</>
+                  )}
                 </p>
               )}
 
-              {data.main.post_hoc_disclosure && (
+              {data.post_hoc_disclosure && (
                 <div className="rg-notice">
                   <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    <strong>Disclosure:</strong> {data.main.post_hoc_disclosure}
+                    <strong>Disclosure:</strong> {data.post_hoc_disclosure}
                   </span>
                 </div>
               )}

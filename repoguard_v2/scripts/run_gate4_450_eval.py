@@ -35,7 +35,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_gate3_real_eval import _dedup_tables, train_dqn
+from run_gate3_real_eval import _dedup_tables, balanced_val_score, train_dqn
 
 from repoguard_v2.bugfix.controller_baselines import (
     always_abstain,
@@ -79,7 +79,7 @@ POL_NAMES = [
 ]
 
 POL_LABELS = {
-    "dqn_val_selected_gate": "DQN (safety gate all)",
+    "dqn_val_selected_gate": "DQN (val-selected gate)",
     "rule_based_gated_all": "Rule-based (safety gate all)",
     "rule_based": "Rule-based (original)",
     "dqn_ungated_5seed": "DQN (ungated)",
@@ -114,12 +114,13 @@ def _select_gate_on_val(
 ) -> tuple[str, dict[str, float]]:
     scores: dict[str, float] = {}
     for gname, min_lam in GATE_CANDIDATES.items():
-        rewards: list[float] = []
+        recs_all: list[BugFixEpisodeRecord] = []
         for agent in agents:
             pol = _wrap_gate(lambda o, m, _e, a=agent: a.act(o, m, greedy=True), min_lam)
             for _lam, recs in evaluate_bugfix_policy(val_tables, pol, cfg, lambdas).items():
-                rewards.extend(r.reward for r in recs)
-        scores[gname] = round(float(np.mean(rewards)), 4) if rewards else 0.0
+                recs_all.extend(recs)
+        bal, _mean_all, _mean_solv, _mean_unsolv = balanced_val_score(recs_all)
+        scores[gname] = round(bal, 4) if recs_all else 0.0
     chosen = max(scores, key=lambda k: scores[k])
     return chosen, scores
 
@@ -303,11 +304,11 @@ def _generate_plots(
     saved.append(p1.name)
 
     # Plot 2: Fix Precision (correct / proposed) & Solvable Recall (fixed / solvable)
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5.0), dpi=300)
+    fig, axes = plt.subplots(1, 2, figsize=(13.6, 5.2), dpi=300)
     lams = ["0.5", "1.0", "4.0"]
     lam_names = ["Quick\n(λ=0.5)", "Balanced\n(λ=1.0)", "Strict\n(λ=4.0)"]
     x = np.arange(len(lams))
-    w = 0.25
+    w = 0.27
     compare = [("dqn_val_selected_gate", C_GOOD), ("rule_based_gated_all", C_BLUE), ("search_and_fix", C_SLATE)]
     for ax, metric, title, denom_key, num_key in [
         (axes[0], "fix_precision", "Fix Precision (Correct / Proposed Fixes)", "answered", "fixed"),
@@ -315,15 +316,15 @@ def _generate_plots(
     ]:
         for idx, (pol, col) in enumerate(compare):
             vals = [(std[pol][l][metric] or 0.0) * 100 for l in lams]
-            bars = ax.bar(x + (idx - 1) * w, vals, width=w, color=col, label=POL_LABELS[pol])
+            bars = ax.bar(x + (idx - 1) * (w + 0.02), vals, width=w, color=col, label=POL_LABELS[pol])
             for b, l in zip(bars, lams):
                 r = std[pol][l]
-                ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.5,
+                ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.8,
                         f"{r[num_key]}/{r[denom_key]}\n{b.get_height():.0f}%",
-                        ha="center", va="bottom", fontsize=7.5)
+                        ha="center", va="bottom", fontsize=6.6)
         ax.set_xticks(x)
         ax.set_xticklabels(lam_names)
-        ax.set_ylim(0, 118)
+        ax.set_ylim(0, 120)
         ax.set_ylabel("Percentage (%)")
         ax.set_title(title)
         ax.grid(axis="y")
@@ -484,6 +485,8 @@ def main() -> None:
     ap.add_argument("--episodes", type=int, default=4000)
     ap.add_argument("--lopo-episodes", type=int, default=3000)
     ap.add_argument("--skip-lopo", action="store_true")
+    ap.add_argument("--export-demo", action="store_true", help="Export best balanced-val seed to outputs/demo/bugfix_dqn.{pt,json}")
+    ap.add_argument("--demo-dir", type=Path, default=Path(__file__).resolve().parents[1] / "outputs" / "demo")
     args = ap.parse_args()
 
     if not args.outcomes.is_file():
@@ -560,20 +563,33 @@ def main() -> None:
         print(f"  [val gate] {val_gate_scores} -> '{chosen_gate}'", flush=True)
 
         agg_std: dict[str, dict[str, list[dict[str, Any]]]] = {p: {lk: [] for lk in lam_keys} for p in POL_NAMES}
+        per_seed_std: list[dict[str, Any]] = []
         for pname, pol in fixed_pols.items():
             for lam, recs in evaluate_bugfix_policy(te_std, pol, cfg, lambdas).items():
                 agg_std[pname][str(lam)].extend(_record_to_dict(r) for r in recs)
 
-        for s, agent in zip(seeds, agents):
+        for s, agent, info in zip(seeds, agents, dqn_infos):
             mlp_pol = fit_supervised_mlp_policy(tr_std, va_std, cfg, seed=s, epochs=40, weight_decay=1e-3, class_weighted=True)
             for lam, recs in evaluate_bugfix_policy(te_std, mlp_pol, cfg, lambdas).items():
                 agg_std["mlp_weighted"][str(lam)].extend(_record_to_dict(r) for r in recs)
             raw_pol = lambda o, m, _e, a=agent: a.act(o, m, greedy=True)
             sel_pol = _wrap_gate(raw_pol, chosen_min_lam)
+            raw_by_l: dict[str, list[dict[str, Any]]] = {}
+            sel_by_l: dict[str, list[dict[str, Any]]] = {}
             for lam, recs in evaluate_bugfix_policy(te_std, raw_pol, cfg, lambdas).items():
-                agg_std["dqn_ungated_5seed"][str(lam)].extend(_record_to_dict(r) for r in recs)
+                ds = [_record_to_dict(r) for r in recs]
+                raw_by_l[str(lam)] = ds
+                agg_std["dqn_ungated_5seed"][str(lam)].extend(ds)
             for lam, recs in evaluate_bugfix_policy(te_std, sel_pol, cfg, lambdas).items():
-                agg_std["dqn_val_selected_gate"][str(lam)].extend(_record_to_dict(r) for r in recs)
+                ds = [_record_to_dict(r) for r in recs]
+                sel_by_l[str(lam)] = ds
+                agg_std["dqn_val_selected_gate"][str(lam)].extend(ds)
+            per_seed_std.append({
+                "seed": s,
+                "validation": info,
+                "test_gated": {lk: _enrich_summary(sel_by_l[lk]) for lk in lam_keys},
+                "test_ungated": {lk: _enrich_summary(raw_by_l[lk]) for lk in lam_keys},
+            })
 
         std_summary = {p: {lk: _enrich_summary(agg_std[p][lk]) for lk in lam_keys} for p in POL_NAMES}
         std_mono = {p: _mono_from_dicts(agg_std[p]) for p in ("rule_based", "rule_based_gated_all", "mlp_weighted", "dqn_ungated_5seed", "dqn_val_selected_gate")}
@@ -582,9 +598,61 @@ def main() -> None:
             "val_gate_scores": val_gate_scores,
             "summary": std_summary,
             "dqn_diagnostics": dqn_infos,
+            "per_seed": per_seed_std,
             "lambda_monotonicity": std_mono,
         }
         _save_json_atomic(std_cache, std_payload)
+
+    if args.export_demo:
+        best_info = max(std_payload["dqn_diagnostics"], key=lambda d: (d["best_val_balanced_score"], -d["seed"]))
+        best_seed = int(best_info["seed"])
+        best_pt = cache_dir / f"std_dqn_seed_{best_seed}.pt"
+        if not best_pt.is_file():
+            raise FileNotFoundError(f"Missing best-seed checkpoint: {best_pt}")
+        best_agent = DQNAgent(BugFixEnv.obs_dim, BugFixEnv.n_actions, cfg, seed=best_seed)
+        best_agent.load_state_dict(torch.load(best_pt, map_location="cpu", weights_only=True))
+        args.demo_dir.mkdir(parents=True, exist_ok=True)
+        out_pt = args.demo_dir / "bugfix_dqn.pt"
+        out_meta = args.demo_dir / "bugfix_dqn.json"
+        torch.save(best_agent.state_dict(), out_pt)
+        chosen_gate_name = std_payload["val_selected_gate"]
+        chosen_gate_lam = GATE_CANDIDATES[chosen_gate_name]
+        meta = {
+            "name": "RepoGuard v3 BugFix Double DQN (Gate 4, balanced val selection)",
+            "checkpoint": out_pt.name,
+            "obs_dim": BugFixEnv.obs_dim,
+            "n_actions": BugFixEnv.n_actions,
+            "actions": list(BUGFIX_ACTIONS),
+            "hidden": cfg["dqn"]["hidden"],
+            "selection_metric": "balanced_solvable_unsolvable",
+            "selected_seed": best_seed,
+            "best_ep": best_info["best_ep"],
+            "best_val_reward": best_info["best_val_reward"],
+            "best_val_balanced_score": best_info["best_val_balanced_score"],
+            "best_val_mean_reward": best_info["best_val_mean_reward"],
+            "best_val_solvable_reward": best_info["best_val_solvable_reward"],
+            "best_val_unsolvable_reward": best_info["best_val_unsolvable_reward"],
+            "val_selected_gate_mode": chosen_gate_name,
+            "val_selected_gate_min_lambda": 0.0 if chosen_gate_lam is None else float(chosen_gate_lam),
+            "val_gate_scores": std_payload["val_gate_scores"],
+            "post_hoc_disclosure": (
+                "The runtime verify_pass safety gate idea was added after inspecting earlier Gate 3 test results; "
+                "here its mode/threshold and checkpoint are selected on train+validation projects using balanced "
+                "(mean solvable + mean unsolvable)/2 reward with episode 0 excluded."
+            ),
+            "train_repos": sorted({t.repo for t in tr_std}),
+            "val_repos": sorted({t.repo for t in va_std}),
+            "held_out_test_repos": sorted({t.repo for t in te_std}),
+            "source_provenance": tables[0].metadata,
+            "created_date": time.strftime("%Y-%m-%d"),
+            "cfg": cfg,
+        }
+        _save_json_atomic(out_meta, meta)
+        print(
+            f"[export-demo] Saved seed={best_seed} (ep={best_info['best_ep']}, "
+            f"bal_val={best_info['best_val_balanced_score']:.4f}) -> {out_pt}",
+            flush=True,
+        )
 
     # 3. LOPO across ALL repos (cached fold-by-fold!)
     agg_lopo: dict[str, dict[str, list[dict[str, Any]]]] = {p: {lk: [] for lk in lam_keys} for p in POL_NAMES}
@@ -634,6 +702,15 @@ def main() -> None:
     report: dict[str, Any] = {
         "provenance": tables[0].metadata,
         "evaluated_date": time.strftime("%Y-%m-%d"),
+        "selection_metric": "balanced_solvable_unsolvable",
+        "episode_zero_excluded": True,
+        "post_hoc_disclosure": (
+            "The runtime verify_pass safety gate idea was added after inspecting earlier (fallback-affected) Gate 3 "
+            "test results; in this Gate 4 rerun, checkpoint and gate selection use balanced "
+            "(mean reward on solvable + mean reward on unsolvable) / 2 on validation with episode 0 excluded. "
+            "In the saved Gate 4 outcomes, itsdangerous has 0/31 solvable cases due to pytest collection/import errors "
+            "(80 visible and 66 hidden slots); balanced scoring prevents its unsolvable weight from rewarding always-abstain."
+        ),
         "n_unique_cases": len(tables),
         "n_solvable": sum(1 for t in tables if not t.unsolvable),
         "n_unsolvable": sum(1 for t in tables if t.unsolvable),

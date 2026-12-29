@@ -1,0 +1,11 @@
+{
+  "plots": [
+    "01_correct_vs_expected_outcomes.png",
+    "02_fix_precision_and_solvable_recall.png",
+    "03_abstention_got_vs_expected.png",
+    "04_risk_dial_strictness.png",
+    "05_per_repo_breakdown.png",
+    "06_dataset_composition.png"
+  ],
+  "generated": "2026-12-29 11:59:24"
+}
