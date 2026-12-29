@@ -5,6 +5,10 @@
 - **Cases:** **411** unique (**200** solvable · **211** empirically unsolvable)
 - **Val-selected safety gate:** `all`
 
+## Disclosure
+
+The runtime `verify_pass` safety gate idea was added after inspecting earlier (fallback-affected) Gate 3 test results. The balanced validation selection rule — scoring each checkpoint and gate candidate as `(mean reward on solvable cases + mean reward on unsolvable cases) / 2` and excluding episode 0 — was also introduced after inspecting the earlier Gate 4 test results and observing that 2 of 5 standard-split seeds collapsed to always-abstain at episode 0 on the `itsdangerous`-skewed validation split (`itsdangerous` has 0/31 solvable cases in the saved Gate 4 outcomes due to pytest collection/import errors: 80 visible and 66 hidden slots).
+
 ## Held-Out Test Split (Correct vs. Expected, Balanced λ = 1.0)
 
 | Policy | Fix Precision (correct / proposed) | Solvable Fixed (fixed / solvable) | Abstentions (got / expected unsolvable) | Solvable Declined | Wrong Fixes (all runs) | Avg Steps |

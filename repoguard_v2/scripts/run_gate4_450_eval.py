@@ -460,6 +460,10 @@ def _write_markdown_summary(report: dict[str, Any], out_path: Path) -> None:
         f"- **Cases:** **{report['n_unique_cases']}** unique (**{report['n_unique_cases'] - report['n_unsolvable']}** solvable · **{report['n_unsolvable']}** empirically unsolvable)",
         f"- **Val-selected safety gate:** `{report['standard_split']['val_selected_gate']}`",
         "",
+        "## Disclosure",
+        "",
+        report.get("post_hoc_disclosure", ""),
+        "",
         "## Held-Out Test Split (Correct vs. Expected, Balanced λ = 1.0)",
         "",
         "| Policy | Fix Precision (correct / proposed) | Solvable Fixed (fixed / solvable) | Abstentions (got / expected unsolvable) | Solvable Declined | Wrong Fixes (all runs) | Avg Steps |",
@@ -636,9 +640,13 @@ def main() -> None:
             "val_selected_gate_min_lambda": 0.0 if chosen_gate_lam is None else float(chosen_gate_lam),
             "val_gate_scores": std_payload["val_gate_scores"],
             "post_hoc_disclosure": (
-                "The runtime verify_pass safety gate idea was added after inspecting earlier Gate 3 test results; "
-                "here its mode/threshold and checkpoint are selected on train+validation projects using balanced "
-                "(mean solvable + mean unsolvable)/2 reward with episode 0 excluded."
+                "The runtime verify_pass safety gate idea was added after inspecting earlier (fallback-affected) Gate 3 "
+                "test results. The balanced validation selection rule — scoring each checkpoint and gate candidate as "
+                "(mean reward on solvable cases + mean reward on unsolvable cases) / 2 and excluding episode 0 — was "
+                "also introduced after inspecting the earlier Gate 4 test results and observing that 2 of 5 "
+                "standard-split seeds collapsed to always-abstain at episode 0 on the itsdangerous-skewed validation "
+                "split (itsdangerous has 0/31 solvable cases in the saved Gate 4 outcomes due to pytest "
+                "collection/import errors: 80 visible and 66 hidden slots)."
             ),
             "train_repos": sorted({t.repo for t in tr_std}),
             "val_repos": sorted({t.repo for t in va_std}),
@@ -706,10 +714,12 @@ def main() -> None:
         "episode_zero_excluded": True,
         "post_hoc_disclosure": (
             "The runtime verify_pass safety gate idea was added after inspecting earlier (fallback-affected) Gate 3 "
-            "test results; in this Gate 4 rerun, checkpoint and gate selection use balanced "
-            "(mean reward on solvable + mean reward on unsolvable) / 2 on validation with episode 0 excluded. "
-            "In the saved Gate 4 outcomes, itsdangerous has 0/31 solvable cases due to pytest collection/import errors "
-            "(80 visible and 66 hidden slots); balanced scoring prevents its unsolvable weight from rewarding always-abstain."
+            "test results. The balanced validation selection rule — scoring each checkpoint and gate candidate as "
+            "(mean reward on solvable cases + mean reward on unsolvable cases) / 2 and excluding episode 0 — was "
+            "also introduced after inspecting the earlier Gate 4 test results and observing that 2 of 5 "
+            "standard-split seeds collapsed to always-abstain at episode 0 on the itsdangerous-skewed validation "
+            "split (itsdangerous has 0/31 solvable cases in the saved Gate 4 outcomes due to pytest "
+            "collection/import errors: 80 visible and 66 hidden slots)."
         ),
         "n_unique_cases": len(tables),
         "n_solvable": sum(1 for t in tables if not t.unsolvable),

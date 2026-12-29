@@ -172,7 +172,7 @@ def test_earlier_chat_history_absent_and_new_request_closes_investigation(tmp_pa
         zf.writestr("app.py", "def apply_discount(total, discount):\n    return total - discount\n")
 
     app = FastAPI()
-    rt = GuiRuntime(data_dir=tmp_path, host=RecordingHost(delay_s=0.0))
+    rt = GuiRuntime(data_dir=tmp_path, host=RecordingHost(delay_s=0.0), demo_dir=tmp_path / "no_ckpt")
     app.include_router(build_gui_router(rt))
     client = TestClient(app)
 
