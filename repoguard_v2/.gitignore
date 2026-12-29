@@ -7,3 +7,47 @@ data/indexes/
 outputs/runs/
 outputs/workspace/
 outputs/demo/
+
+# Runtime GUI database and uploaded projects
+outputs/gui/
+
+# Superseded benchmark outputs, caches & pilot runs (kept locally for archive)
+outputs/bugfix_gate2/
+outputs/bugfix_gate3/
+outputs/bugfix_gate3_exact/*.md
+outputs/bugfix_gate4_450/
+outputs/bugfix_gate4_450_balanced/cache/
+outputs/bugfix_pilot/
+
+# Superseded v2/fallback data dumps (active Gate 4 + exact runtime replay data remain tracked)
+data/generations/
+data/outcomes/
+data/bugfix_generations/
+data/bugfix_v3/gen_step4_bugfix-v2_qwen7b.jsonl
+data/bugfix_v3/real_outcomes_bugfix-v2_qwen7b.jsonl
+
+# Superseded scripts & notebooks
+demo_before_after.py
+scripts/build_bugfix_pilot.py
+scripts/compare_controllers.py
+scripts/compute_rule_gated_supp.py
+scripts/harvest_bugfix_dataset.py
+scripts/prepare_demo_policy.py
+scripts/prepare_review.py
+scripts/run_gate2_check.py
+scripts/run_gate3_ablation_and_export.py
+scripts/run_gate3_exact_eval.py
+notebooks/colab_generate_qwen.ipynb
+notebooks/colab_select_and_generate.ipynb
+notebooks/colab_step4_backfill_exact.ipynb
+notebooks/colab_step4_generate_7b.ipynb
+
+# Superseded v2 docs, drafts & generated PDFs
+docs/results_qwen/
+docs/results.md
+docs/COMPLETION_REPORT.md
+docs/controller_comparison.csv
+docs/viva.md
+docs/review/
+docs/paper/
+docs/RepoGuard_Demo_Guide.pdf

@@ -1,11 +1,12 @@
 {
   "plots": [
-    "01_correct_vs_expected_outcomes.png",
-    "02_fix_precision_and_solvable_recall.png",
-    "03_abstention_got_vs_expected.png",
-    "04_risk_dial_strictness.png",
-    "05_per_repo_breakdown.png",
-    "06_dataset_composition.png"
+    "00_version_progress.png",
+    "01_held_out_policy_comparison.png",
+    "02_balanced_selection_impact.png",
+    "03_lopo_strictness_risk_dial.png",
+    "04_per_repo_generalization.png"
   ],
-  "generated": "2026-12-29 11:59:24"
+  "source_report": "repoguard_v2\\outputs\\bugfix_gate4_450_balanced\\gate4_450_qwen7b_report.json",
+  "comparison_old_report": "repoguard_v2\\outputs\\bugfix_gate4_450\\gate4_450_qwen7b_report.json",
+  "generated": "2026-12-29 13:26:29"
 }

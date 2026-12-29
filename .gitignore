@@ -96,3 +96,11 @@ reports/retrieval/*_cases.jsonl
 
 # Phase 2 run predictions and evaluation output
 experiments/results/phase2/
+
+# Local planning drafts, reports, and agent tooling (kept locally, not tracked)
+implementationplan.md
+implementationplan_v2.md
+report.md
+RepoGuard_v2_Report.pdf
+.agents/
+skills-lock.json
