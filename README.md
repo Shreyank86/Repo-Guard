@@ -2,7 +2,7 @@
 
 > **Risk-Aware, Evidence-First Code Debugging Assistant** — RepoGuard pairs static AST code intelligence, hybrid retrieval, spectrum-based fault localization (SBFL), sandboxed test verification, and a risk-conditioned Double DQN controller on top of a frozen code LLM so developers get verified diffs or honest abstentions instead of plausible broken patches.
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 [![Backend Tests](https://img.shields.io/badge/pytest-132%20passed-brightgreen.svg)](#testing)
 [![Frontend Tests](https://img.shields.io/badge/frontend-12%20passed-brightgreen.svg)](#testing)
@@ -15,6 +15,8 @@
 ## Table of Contents
 
 - [Problem Statement & Core Principles](#problem-statement--core-principles)
+- [Headline Results](#headline-results)
+- [Objectives](#objectives)
 - [Authoritative Files to Cite](#authoritative-files-to-cite)
 - [System Architecture (v3)](#system-architecture-v3)
 - [Mathematical Formulations (v3)](#mathematical-formulations-v3)
@@ -41,6 +43,47 @@ Coding LLMs often produce **plausible but incorrect patches** because they: (1) 
 
 ---
 
+## Headline Results
+
+**Business value:** developers get fixes that have been checked, spend less time on wrong suggestions, and use less computing per bug.
+
+DQN controller, Balanced setting (λ = 1.0), highest first:
+
+| Result | Score | Test |
+| :--- | ---: | :--- |
+| Proposed fixes that were correct | **100%** (315/315) | Standard split |
+| Unsolvable bugs correctly declined | **100%** (405/405) | Standard split |
+| Attempts with no wrong fix | **100%** (870/870) | Standard split |
+| Attempts with no wrong fix | **95.4%** (1176/1233) | Unseen projects |
+| Unsolvable bugs correctly declined | **92.4%** (585/633) | Unseen projects |
+| Proposed fixes that were correct | **87.2%** (390/447) | Unseen projects |
+| Solvable bugs fixed | **67.7%** (315/465) | Standard split |
+| Solvable bugs fixed | **65.0%** (390/600) | Unseen projects |
+
+On unseen projects, 87.2% of proposed fixes were correct, compared with 2.4% for the model on its own. Against hand-written rules, the DQN used about 44% fewer tokens per bug. Rules scored higher on precision (92.3%) and solvable bugs fixed (72.0%) on unseen projects.
+
+---
+
+## Objectives
+
+1. Reduce wrong or hallucinated fixes by verifying them with tests.
+2. Use an RL controller to decide each step, and compare it with rule-based and fixed strategies.
+3. Decline, ask or suggest a name when a reliable fix is not possible.
+4. Let the user choose how strict the system should be.
+5. Provide a simple chat interface that runs on modest hardware.
+
+### Expected and achieved outcomes (unseen projects, Balanced)
+
+| Expected | Achieved (DQN) |
+| :--- | :--- |
+| Avoid wrong fixes | No wrong fix in 95.4% of attempts |
+| Decline unsolvable bugs | 92.4% declined |
+| Propose correct fixes | 87.2% of proposed fixes correct |
+| Fix solvable bugs | 65.0% fixed |
+| Cost less than rules | 979 vs 1751 tokens per bug |
+
+---
+
 ## Authoritative Files to Cite
 
 | Purpose | Path |
@@ -49,7 +92,7 @@ Coding LLMs often produce **plausible but incorrect patches** because they: (1) 
 | **Latest summary table & disclosure** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/summary_table.md` |
 | **Cross-version progression plot** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/00_version_progress.png` |
 | **Curated evaluator plots (4 total)** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/01_*.png` … `04_*.png` |
-| **Gate 4 benchmark dataset (411 real bugs)** | `repoguard_v2/data/bugfix_gate4_450/` |
+| **Gate 4 benchmark dataset (411 injected mutation bugs)** | `repoguard_v2/data/bugfix_gate4_450/` |
 | **Evaluation & plotting scripts** | `repoguard_v2/scripts/run_gate4_450_eval.py`, `plot_gate4_evaluator.py`, `plot_version_progress.py` |
 | **Live app launcher & demo script** | `repoguard_v2/scripts/start_app.py`, `DEMO_SCRIPT.md` |
 
@@ -63,6 +106,8 @@ RepoGuard has **two aligned architectures** sharing the same trained Double DQN 
 
 1. **Offline Frozen Benchmark Path (Gate 4):** Deterministic, zero-fallback replay of real `Qwen/Qwen2.5-Coder-7B-Instruct` (`nf4`, rev `c03e6d358207`, prompt `bugfix-v2`) outcomes for reproducible RL research.
 2. **Live Interactive Assistant Path (Web App):** React 19 chat workspace backed by FastAPI + SSE streaming, SQLite persistence, plug-and-play Colab/local failover LLM, full-function context expansion, tests-first SBFL tracing, and whole-line `SEARCH/REPLACE` patching (`bugfix-live-edit-v1`).
+
+> **Live app:** with failing tests, the app traces the bug directly (SBFL) without the DQN or the strictness setting. The DQN drives the other requests.
 
 ### High-Level Architecture
 
@@ -123,7 +168,7 @@ flowchart LR
         B4 --> B5["Reports & Curated Plots\n(Std Split + 14-Fold LOPO)"]
     end
 
-    subgraph Live["Live User Path (Production App)"]
+    subgraph Live["Live User Path (Prototype App)"]
         L1["Uploaded Zip/Folder\n(original kept unchanged)"] --> L2["Tests-First SBFL\n(if permitted; ≤3 suspects)"]
         L2 --> L3["Full-Fn Source Context\n+ Safe Section Trimming"]
         L3 --> L4["bugfix-live-edit-v1\n(whole-line SEARCH/REPLACE, 1 retry)"]
@@ -359,7 +404,7 @@ In Gate 4 (`λ = 1.0`): `Δ_VoI = 0.6824 − 0.0477 = +0.6347` across 18 distinc
 ## Latest Benchmark Results (Gate 4 Balanced)
 
 - **Model:** `Qwen/Qwen2.5-Coder-7B-Instruct:nf4` @ `c03e6d358207e414f1eca0bb1891e29f1db0e242`, prompt `bugfix-v2`, greedy decoding.
-- **Corpus:** `411` unique real AST-mutation bugs across `14` repo-disjoint repositories (`200` solvable · `211` empirically unsolvable; `5,940` exact slots, zero fallbacks).
+- **Corpus:** `411` unique injected mutation bugs across `14` repo-disjoint repositories (`200` solvable · `211` empirically unsolvable; `5,940` exact slots, zero fallbacks).
 - **Standard Split:** `train=178` (6 repos) · `val=59` (2 repos) · `test=174` (6 repos: `93` solvable, `81` unsolvable). Val-selected gate: **`all`**. Exported checkpoint: **`seed=2`** (`ep=4000`, balanced val `0.2602`).
 
 ### Held-Out Test Split (Standard split, 5 seeds)
@@ -431,7 +476,7 @@ Repo-Guard/
 │   │   ├── bugfix_gate4_450/                # Active 411-case Gate 4 exact dataset & outcomes
 │   │   ├── bugfix_v3/                       # Exact runtime replay files (BugFixService)
 │   │   └── bugfix_pilot/cases.jsonl         # Test fixture dependency
-│   ├── docs/                                # Core living docs (architecture, algorithms, methodology, ...)
+│   ├── docs/                                # Older docs; several describe the earlier v2 system
 │   ├── notebooks/                           # Latest Colab & Kaggle Gate 4 notebooks
 │   ├── outputs/
 │   │   ├── bugfix_gate4_450_balanced/       # Latest report JSON, summary_table.md, 5 curated plots
@@ -461,6 +506,14 @@ Repo-Guard/
 
 ## Installation, Running & Testing
 
+### First-time setup (from the repository root, Python 3.11+ and Node.js)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".\repoguard_v2[web,llm,dev]" python-multipart
+npm --prefix frontend ci
+```
+
 ### One-command launch (local GUI + API on one port)
 
 ```powershell
@@ -478,14 +531,14 @@ Or run `start-workspace.cmd` on Windows. Open `http://127.0.0.1:8000/app/`. Remo
 $env:PYTHONPATH="repoguard_v2\src"
 python repoguard_v2\scripts\run_gate4_450_eval.py `
   --outcomes repoguard_v2\data\bugfix_gate4_450\real_outcomes_exact_gate4_450_qwen7b.jsonl `
-  --save-dir repoguard_v2\outputs\bugfix_gate4_450_balanced `
+  --save-dir repoguard_v2\outputs\my_rerun `
   --export-demo
 ```
 
 ### Testing
 
 ```powershell
-# Backend (132 passed; isolated from local outputs/demo/ checkpoints)
+# Backend (132 tests; on a fresh copy run `repoguard2 fetch` first)
 $env:PYTHONPATH="repoguard_v2\src"
 .\.venv\Scripts\python.exe -m pytest repoguard_v2\tests -q
 
