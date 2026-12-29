@@ -1,463 +1,442 @@
-# RepoGuard
+# RepoGuard v3
 
-Run the [research workspace and evaluator demo](repoguard_v2/docs/WORKSPACE.md).
-
-> **Making AI coding assistants more reliable** — RepoGuard combines code intelligence, evidence-based verification, and reinforcement learning to deliver trustworthy, repository-grounded answers.
+> **Risk-Aware, Evidence-First Code Debugging Assistant** — RepoGuard pairs static AST code intelligence, hybrid retrieval, spectrum-based fault localization (SBFL), sandboxed test verification, and a risk-conditioned Double DQN controller on top of a frozen code LLM so developers get verified diffs or honest abstentions instead of plausible broken patches.
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-89%20passed%2C%202%20skipped-brightgreen.svg)](#testing)
+[![Backend Tests](https://img.shields.io/badge/pytest-132%20passed-brightgreen.svg)](#testing)
+[![Frontend Tests](https://img.shields.io/badge/frontend-12%20passed-brightgreen.svg)](#testing)
+[![Benchmark](https://img.shields.io/badge/Gate%204%20Balanced-411%20bugs%20%C2%B7%2014%20repos-0f766e.svg)](#latest-benchmark-results-gate-4-balanced)
+
+> **Single Source of Truth for Report & IEEE Paper Authors:** Everything needed — latest benchmark numbers, curated plots, cross-version progress, theoretical improvements, **exact v3 mathematical formulas**, **system architecture**, metric definitions, and scientific disclosures — is consolidated in this `README.md`. *(Legacy docs under `repoguard_v2/docs/algorithms.md` and `architecture.md` still describe v2 Code-QA: 32 features, 6 actions, max 4 steps — do not copy those outdated specs into a v3 paper.)*
 
 ---
 
 ## Table of Contents
 
-- [Problem Statement](#problem-statement)
-- [The RepoGuard Solution](#the-repoguard-solution)
-- [System Architecture](#system-architecture)
-- [Module Overview](#module-overview)
-- [Phase 1 — Baseline Results](#phase-1--baseline-results)
-- [Phase 2 — RL Agent (Roadmap)](#phase-2--rl-agent-roadmap)
+- [Problem Statement & Core Principles](#problem-statement--core-principles)
+- [Authoritative Files to Cite](#authoritative-files-to-cite)
+- [System Architecture (v3)](#system-architecture-v3)
+- [Mathematical Formulations (v3)](#mathematical-formulations-v3)
+- [Version Progress & Theoretical Improvements](#version-progress--theoretical-improvements)
+- [Latest Benchmark Results (Gate 4 Balanced)](#latest-benchmark-results-gate-4-balanced)
+- [Metric Definitions & Scientific Disclosures](#metric-definitions--scientific-disclosures)
 - [Repository Structure](#repository-structure)
-- [Installation & Setup](#installation--setup)
-- [Usage](#usage)
-- [Configuration Reference](#configuration-reference)
-- [Testing](#testing)
-- [Benchmark Repositories](#benchmark-repositories)
-- [Contributing](#contributing)
-- [License](#license)
+- [Installation, Running & Testing](#installation-running--testing)
+- [Contributing & License](#contributing--license)
 
 ---
 
-## Problem Statement
+## Problem Statement & Core Principles
 
-Large Language Models (LLMs) have demonstrated substantial utility in software engineering. However, when deployed to answer queries over complex software repositories, they suffer from critical failure modes:
-
-1. **Hallucination of Code Entities** — Fabricating functions, classes, arguments, and module paths that do not exist.
-2. **Unsupported Architectural Claims** — Asserting dependency relationships or call graphs that contradict the codebase.
-3. **Over-Computation & Token Waste** — Executing multiple unguided search and generation cycles even when the target information is unreachable.
-4. **Failure to Abstain** — Generating plausible-sounding yet erroneous answers rather than explicitly declining when evidence is lacking.
-
----
-
-## The RepoGuard Solution
-
-RepoGuard implements a **four-tiered architecture** designed to ensure verifiable repository grounding:
-
-```
-[User Query]
-     │
-     ▼
-[Risk-Conditioned RL Agent] ── Learns step-by-step policy: SEARCH, INSPECT, VERIFY, ANSWER, ABSTAIN
-     │
-     ├──► [Repository Intelligence] ── Static AST, Symbol Table, Call Graph, FAISS Passages
-     ├──► [Frozen Code LLM]         ── Generates grounded candidate answers with claim tags
-     └──► [Verification Engine]     ── Fact-checks code claims against ground-truth AST
-     │
-     ▼
-[Verified Response or Principled Abstention]
-```
-
-### Core Principles
+Coding LLMs often produce **plausible but incorrect patches** because they: (1) lack complete repository context (missing helpers, signatures, or failing tracebacks), (2) guess wrong symbols on vague or misspelled reports, (3) cannot verify runtime behavior before answering, and (4) rarely abstain when evidence is insufficient.
 
 | Principle | Description |
-|:---|:---|
-| **Evidence-First** | Every answer must be linked to verifiable code snippets and line ranges. |
-| **Structural Ground Truth** | Natural language is ambiguous, but ASTs are deterministic. Verification evaluates structural code entities, not fuzzy semantics. |
-| **Learned Risk Sensitivity** | An RL agent learns *when* to answer and *when* to abstain based on user risk tolerance and verification feedback. |
-| **Hardware Pragmatism** | Designed to run on realistic hardware (e.g., 6 GB VRAM RTX 3050) by freezing the LLM and training only the decision policy. |
+| :--- | :--- |
+| **Evidence-First** | Every patch is grounded in retrieved/traced repository source, AST structure, and (when permitted) sandboxed pytest results. |
+| **Executable Ground Truth** | Natural language explanations are fallible; a patch is verified only when it passes real tests (including held-back hidden tests in benchmarks). |
+| **Adaptive Risk-Sensitive Control** | One risk-conditioned Double DQN policy decides step-by-step how much evidence to gather and when to answer or abstain under user strictness $\lambda$. |
+| **Hard Safety Separation** | RL learns *efficiency and evidence selection*; a deterministic runtime `verify_pass` safety gate blocks unverified or failing patch submission. |
+| **Hardware Pragmatism** | Runs on a single developer laptop (e.g., 6 GB VRAM RTX 3050 / 24 GB RAM) via a plug-and-play `ModelHost` (remote Colab Qwen-7B 4-bit NF4 with local Qwen-3B failover or offline simulator). |
 
 ---
 
-## System Architecture
+## Authoritative Files to Cite
+
+| Purpose | Path |
+| :--- | :--- |
+| **Latest headline benchmark JSON** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/gate4_450_qwen7b_report.json` |
+| **Latest summary table & disclosure** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/summary_table.md` |
+| **Cross-version progression plot** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/00_version_progress.png` |
+| **Curated evaluator plots (4 total)** | `repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/01_*.png` … `04_*.png` |
+| **Gate 4 benchmark dataset (411 real bugs)** | `repoguard_v2/data/bugfix_gate4_450/` |
+| **Evaluation & plotting scripts** | `repoguard_v2/scripts/run_gate4_450_eval.py`, `plot_gate4_evaluator.py`, `plot_version_progress.py` |
+| **Live app launcher & demo script** | `repoguard_v2/scripts/start_app.py`, `DEMO_SCRIPT.md` |
+
+> Note: `repoguard_v2/outputs/bugfix_gate3_exact/*.json` remains tracked solely because `GET /api/v3/benchmarks/gate3` and its unit test serve it; do not mix Gate 3 (139 cases, 5 repos) and Gate 4 (411 cases, 14 repos) rows in the same table without labeling sample size.
+
+---
+
+## System Architecture (v3)
+
+RepoGuard has **two aligned architectures** sharing the same trained Double DQN weights, 36-dim observation encoder, `verify_pass` safety gate, and temp-copy sandbox verifier:
+
+1. **Offline Frozen Benchmark Path (Gate 4):** Deterministic, zero-fallback replay of real `Qwen/Qwen2.5-Coder-7B-Instruct` (`nf4`, rev `c03e6d358207`, prompt `bugfix-v2`) outcomes for reproducible RL research.
+2. **Live Interactive Assistant Path (Web App):** React 19 chat workspace backed by FastAPI + SSE streaming, SQLite persistence, plug-and-play Colab/local failover LLM, full-function context expansion, tests-first SBFL tracing, and whole-line `SEARCH/REPLACE` patching (`bugfix-live-edit-v1`).
+
+### High-Level Architecture
 
 ```mermaid
-flowchart TD
-    User(["Developer / User"]) <--> Frontend["React + Vite + TypeScript Web UI"]
-    Frontend <--> API["FastAPI Backend Gateway"]
-
-    subgraph Service Layer
-        API --> Controller["Agent Controller / Orchestrator"]
-        Controller --> RL["Risk-Conditioned RL Agent"]
-        Controller --> Verifier["Verification Engine"]
-        Controller --> LLM["Frozen Code LLM Inference"]
-        Controller --> Retrieval["Retrieval & Evidence Engine"]
-        Controller --> RepoIntel["Repository Intelligence Engine"]
+flowchart TB
+    subgraph UI["Frontend Workspace (React 19 + Vite + Tailwind 4)"]
+        Chat["Chat Page (SSE stream, diff, badge, Show steps)"]
+        Pages["Projects · Analytics · Settings · About"]
     end
 
-    subgraph Storage & Artifacts
-        RepoIntel --> SymDB[("symbols.json / callgraph.json")]
-        RepoIntel --> Passages[("passages.jsonl")]
-        Passages --> FAISS[("FAISS Vector Index")]
-        MLflow[("MLflow Tracking & Checkpoints")]
+    subgraph API["FastAPI Backend (repoguard_v2)"]
+        Router["Chat Intent Router\n(bugfix / explain / general)"]
+        GUI["web_gui.py + SQLite\n(chats, projects, settings, steps)"]
+        V3["bugfix/api.py (/api/v3)\nbenchmarks/gate4 & gate3"]
     end
 
-    RL -.->|"Actions: SEARCH, INSPECT, VERIFY, ANSWER, ABSTAIN"| Controller
-    Verifier -->|"Validates claims against"| SymDB
-    Retrieval -->|"Embed & Query"| FAISS
-    LLM -->|"Frozen Inference"| Controller
+    subgraph Core["RepoGuard v3 Core Intelligence"]
+        Idx["AST Parser & RepoIndex\n(symbols, call graph, full-fn chunks)"]
+        Retr["Hybrid Retriever\n(BM25 + LSA + Symbol + Structural + RRF)"]
+        DYM["DidYouMeanEngine\n(SeqMatcher + TF-IDF cosine)"]
+        SBFL["Live SBFL Tracer\n(pytest sys.settrace + Ochiai)"]
+        DQN["Double DQN Controller\n(36 -> 64 -> 64 -> 8 + action mask)"]
+        Gate["verify_pass Safety Gate\n(enforced at every strictness)"]
+    end
+
+    subgraph Exec["Isolated Execution & Model Layer"]
+        SB["Temp-Copy Sandbox\n(network blocked, stripped env, timeout)"]
+        Host["ModelHost Interface\n(RemoteColab -> Local 3B Failover / Sim)"]
+        Edit["Patcher & Verifier\n(bugfix-live-edit-v1 SEARCH/REPLACE + AST)"]
+    end
+
+    Chat <-->|SSE + REST| GUI
+    Pages <-->|REST| GUI
+    Pages <-->|REST| V3
+    GUI --> Router
+    Router --> DQN
+    DQN --> Retr
+    DQN --> DYM
+    DQN --> SBFL
+    DQN --> Gate
+    Retr --> Idx
+    DYM --> Idx
+    SBFL --> SB
+    SBFL --> Idx
+    Gate --> Edit
+    Edit --> Host
+    Edit --> SB
 ```
 
----
+### Benchmark vs. Live Execution Flow
 
-## Module Overview
+```mermaid
+flowchart LR
+    subgraph Bench["Frozen Benchmark Path (Gate 4 — Reproducible)"]
+        B1["411 AST-Mutated Bugs\n(14 pinned repos, ≥2 tests)"] --> B2["5,940 Exact Outcome Slots\n(Qwen-7B-nf4 @ c03e6d35, bugfix-v2)"]
+        B2 --> B3["BugFixEnv MDP Replay\n(zero fallbacks, hidden tests held back)"]
+        B3 --> B4["Double DQN + Balanced Val Selection\n(ep 0 excluded, gate selected on val)"]
+        B4 --> B5["Reports & Curated Plots\n(Std Split + 14-Fold LOPO)"]
+    end
 
-### 1. Repository Intelligence Engine — `src/repoguard/repository/`
+    subgraph Live["Live User Path (Production App)"]
+        L1["Uploaded Zip/Folder\n(original kept unchanged)"] --> L2["Tests-First SBFL\n(if permitted; ≤3 suspects)"]
+        L2 --> L3["Full-Fn Source Context\n+ Safe Section Trimming"]
+        L3 --> L4["bugfix-live-edit-v1\n(whole-line SEARCH/REPLACE, 1 retry)"]
+        L4 --> L5["AST Check + Sandbox Pytest\n+ Honest Badge (Verified / Not verified / Declined)"]
+    end
+```
 
-Responsible for parsing Python repositories into structured, queryable metadata.
+### Component Map & Architectural Significance
 
-| Component | Purpose |
-|:---|:---|
-| `parser.py` | Safe recursive AST scanning — extracts functions, classes, imports, arguments, return types, docstrings, and line spans with path traversal guards. |
-| `callgraph.py` | Resolves intra-repository function calls to construct a directed static call graph (caller → callee edges). |
-| `passage_builder.py` | Partitions source into semantically bounded code passages tagged with file paths and line ranges. |
-| `indexer.py` | Orchestrates parsing, call graph construction, and passage generation. Outputs `symbols.json`, `callgraph.json`, and `passages.jsonl`. |
+| Layer | Module(s) | Responsibility | Significance |
+| :--- | :--- | :--- | :--- |
+| **Static Intelligence** | `ingestion/python_parser.py`, `indexing/{chunker,index_store}.py` | Two-pass AST symbol table, import & call-graph edges, complete function retrieval | Grounds every prompt, retrieval step, and edit in exact AST structure instead of naive line splitting. |
+| **Multi-Signal Retrieval** | `retrieval/{bm25,dense,structured,hybrid}.py` | BM25 + LSA + symbol + structural retrieval fused via RRF ($k=60$) | Combines lexical, semantic, identifier, and call-graph cues without brittle manual weight tuning. |
+| **Disambiguation** | `bugfix/did_you_mean.py` | Typo/semantic symbol matching on production code (tests excluded) | Turns silent mis-targeting into explicit developer confirmation (`SUGGEST`). |
+| **Fault Localization** | `bugfix/live_sbfl.py` | Call-only `sys.settrace` pytest plugin + Ochiai ranking (live path) | Pinpoints root-cause helper functions executed by failing tests even when omitted from the bug report. |
+| **RL Policy** | `controller/dqn.py`, `bugfix/{env,features}.py` | Risk-conditioned Double DQN with action masking over 36-dim state | Adapts evidence-gathering depth to bug difficulty and $\lambda$, saving steps & tokens (`3.9–4.1` vs `5.2` steps). |
+| **Safety Gate** | `bugfix/controller_baselines.py` (`with_verify_safety_gate`) | Blocks unverified or failing patch submission | Separates *learned efficiency* (RL) from *hard safety* (runtime verification): `0/870` wrong fixes on Gate 4 std split. |
+| **Isolated Sandbox** | `bugfix/sandbox.py`, `bugfix/verifier.py` | Temp copy, stripped env, outbound socket block, timeout, AST syntax check | Leaves the original project unmodified; asks user permission before executing project tests *(not full OS-container isolation)*. |
+| **Plug-and-Play LLM** | `llm/host.py`, `scripts/colab_llm_server.py` | Unified `ModelHost`: Remote Colab Qwen-7B → Local Qwen-3B failover / `SimulatedHost` | Runs real 7B inference via Colab on laptop hardware while remaining offline-testable and disconnect-tolerant. |
+| **Live Patch Engine** | `bugfix/{live_edit,live_runner}.py` | Whole-line exact `SEARCH/REPLACE`, 3-suspect SBFL loop, 1 retry each | Prevents long-function hallucination and indentation drift without altering frozen `bugfix-v2` benchmarks. |
+| **Interface & Storage** | `web_gui.py`, `storage/db.py`, `frontend/src/` | React 19 chat workspace, SSE streaming, SQLite persistence, analytics, About page | Hides raw tagged output; surfaces quiet plain-language steps, diffs, and honest verification badges. |
 
-### 2. Retrieval & Evidence Engine — `src/repoguard/retrieval/`
-
-| Component | Purpose |
-|:---|:---|
-| `embedder.py` | Embedding interface (`BaseEmbedder`) with `SentenceTransformerEmbedder` (default: `all-MiniLM-L6-v2`) and `MockEmbedder` for deterministic CPU testing. |
-| `search.py` | Builds and queries FAISS vector indexes (`IndexFlatIP` / `IndexHNSWFlat`). Maps top-K matches to structured `Evidence` objects with file path, line numbers, snippet content, and similarity scores. |
-
-### 3. Verification Engine — `src/repoguard/verification/`
-
-Deterministic fact-checking of LLM claims against repository ground truth. Evaluates six claim types:
-
-- `FILE_EXISTS` · `FUNCTION_EXISTS` · `CLASS_EXISTS` · `PARAMETER_EXISTS` · `CALLS` · `IMPORTS`
-
-Each claim receives a verdict: **VERIFIED**, **REFUTED**, or **UNVERIFIABLE**. The engine strictly evaluates structural code facts — it does *not* attempt open-ended natural language semantics.
-
-### 4. Frozen Code LLM Inference — `src/repoguard/llm.py`
-
-- Loads HuggingFace Transformers models (default: `Qwen/Qwen2.5-Coder-3B-Instruct`).
-- Supports 4-bit NF4 quantization via `bitsandbytes` for 6 GB VRAM GPUs.
-- Provides `MockLLM` for fast, deterministic CPU testing.
-- Captures token usage, response latency, and finish reasons.
-
-### 5. Risk-Conditioned RL Agent — `src/repoguard/agent/`
-
-| Component | Purpose |
-|:---|:---|
-| `actions.py` | Discrete action space: `SEARCH` · `INSPECT` · `VERIFY` · `ANSWER` · `ANSWER_WITH_EVIDENCE` · `ABSTAIN`. |
-| `state.py` | 18-dimensional continuous state vector incorporating query complexity, retrieval similarity, verification ratios, model uncertainty, risk tolerance, step/token budgets, and action-history flags. |
-| `reward.py` | Multi-objective reward: verified answer (+1.0), correct abstention (+0.6), hallucination penalty (−2.0), step cost (−0.05/step), token cost (−0.0008/token). |
-| `environment.py` | Gymnasium-compatible `RepoGuardEnv` wrapping index, retriever, LLM, and verifier. |
-| `policy.py` | PyTorch DQN with replay buffer, epsilon-greedy exploration, and `RuleBasedBaselineController` for benchmark comparison. |
-| `controller.py` | High-level orchestrator that executes a full episode for a user query. |
-
-### 6. Evaluation & Benchmarks — `src/repoguard/evaluation/`
-
-Computes: Recall@K · MRR · Verification Precision · Hallucination Rate · Abstention Accuracy · Token Efficiency.
-
-### 7. API & Frontend — `src/repoguard/api/` & `frontend/`
-
-- **FastAPI Backend**: `/health`, `/repositories`, `/repositories/{id}/status`, `/query` (end-to-end Q&A with evidence, verification verdicts, action traces, risk metrics, and token/latency breakdown).
-- **Vite + React + TypeScript Frontend**: Developer dashboard, interactive query console with risk-tolerance slider, verification badge breakdown, agent action timeline, and raw evidence viewer.
+### Honest Live Verification Badges
+- **Verified by tests:** At least one test failed before the patch, passes after, and no new failures were introduced (all previously failing tests pass).
+- **Not verified:** No runnable failing test exists (or dependencies are missing), *or* the patch fixed some failing tests without breaking others while unrelated failures remain — always states the reason/counts.
+- **Couldn't fix (Declined):** Patch failed tests after retry, failed AST/match checks, or the controller abstained — preserves rejected draft cause & diff inside *"Show steps"*.
 
 ---
 
-## Phase 1 — Baseline Results
+## Mathematical Formulations (v3)
 
-Phase 1 established the frozen LLM inference pipeline and ran a **100-question benchmark** (50 answerable + 50 adversarial hallucination traps) across three baseline strategies using `Qwen/Qwen2.5-Coder-3B-Instruct` (NF4 4-bit quantized) on the [`dbader/schedule`](https://github.com/dbader/schedule) repository.
+Every equation below is transcribed directly from the active `repoguard_v2` source code with exact constants and theoretical significance.
 
-### Hardware
+### 1. Bug-Fixing MDP & Risk Encoding
+*Source:* `repoguard_v2/src/repoguard_v2/bugfix/{env.py, features.py}`
 
-- **GPU**: NVIDIA RTX 3050 Laptop (6 GB VRAM)
-- **Model Footprint**: ~2,150 MB static, ~2,810 MB peak during generation
-- **VRAM Optimization**: `torch.cuda.empty_cache()` after every generation, `max_new_tokens=128`, 20-question balanced shards
+$$\mathcal{M} = (\mathcal{S}, \mathcal{A}, P, R_\lambda, \gamma, T_{\max})$$
 
-### Results
+- **State $\mathcal{S} \subseteq [0, 1]^{36}$:** 36 normalized, repo-agnostic, runtime-only features (no `case_id`, repo name, file path, symbol name, mutation type, or hidden-test information ever enters $s_t$).
+- **Actions $\mathcal{A}$ (8 discrete):** $\{\text{SEARCH}, \text{INSPECT}, \text{RUN\_TEST}, \text{ASK}, \text{SUGGEST}, \text{VERIFY\_FIX}, \text{ANSWER\_FIX}, \text{ABSTAIN}\}$
+- **Discount & horizon:** $\gamma = 0.99$, $T_{\max} = 6$ (at step $t = T_{\max}-1$, only terminal actions $\{\text{ANSWER\_FIX}, \text{ABSTAIN}\}$ are valid).
+- **Log-uniform risk sampling during training** ($[\lambda_{\min}, \lambda_{\max}] = [0.25, 4.0]$; eval grid $\{0.5, 1.0, 4.0\}$):
+  $$\lambda \sim \exp\!\Big(\mathcal{U}\big(\ln \lambda_{\min},\ \ln \lambda_{\max}\big)\Big), \qquad \tilde{\lambda} = \operatorname{clip}\!\left(\frac{\ln(\max(\lambda, 10^{-6}) / \lambda_{\min})}{\ln(\lambda_{\max} / \lambda_{\min})},\ 0,\ 1\right)$$
+- **Bounded feature scalings:**
+  $$\text{report\_length\_norm} = \frac{\min(\text{words}, 60)}{60}, \quad \text{evidence\_count\_norm} = \frac{\min(\#\text{chunks}, 8)}{8}, \quad \text{step\_fraction} = \min\!\left(1,\frac{t}{T_{\max}}\right), \quad \text{tokens\_norm} = \min\!\left(1,\frac{\text{tokens}}{6000}\right)$$
 
-| Metric | Baseline 1: `always_answer` | Baseline 2: `always_evidence` | Baseline 3: `threshold_gate` |
-|:---|:---:|:---:|:---:|
-| **Strategy** | Zero-shot (no retrieval) | Standard dense RAG (top-3) | RAG + static similarity gate (< 0.45 → abstain) |
-| **Coverage** | 100.0% | 100.0% | 13.0% |
-| **Hallucination Rate** | 50.0% | 50.0% | 0.0% |
-| **Accuracy on Answered** | 50.0% | 50.0% | 100.0% |
-| **Correct Abstention** | 0.0% | 0.0% | 100.0% |
-| **Over-refusal Rate** | 0.0% | 0.0% | 74.0% |
-| **Mean Tokens / Query** | 181.8 | 586.0 | 67.8 |
-| **Median Latency** | 8,109 ms | 8,228 ms | 5 ms |
+*Significance:* Log-uniform sampling lets **one single network** learn an entire continuous family of risk-sensitive policies conditioned on $\tilde{\lambda}$, while zero-leakage $[0,1]$ features ensure generalization to unseen repositories.
 
-### Key Takeaways
+### 2. Risk-Sensitive Reward & Decision-Theoretic Threshold
+*Source:* `repoguard_v2/src/repoguard_v2/bugfix/env.py` (`bugfix_terminal_reward`, `bugfix_answer_threshold`)
 
-1. **Zero-shot LLMs** confidently fabricate non-existent code entities → 50% hallucination rate.
-2. **Standard RAG** inflates token usage by 3.2× without reducing hallucinations on adversarial traps — partial evidence *induces* hallucination.
-3. **Static similarity gating** eliminates hallucinations but collapses coverage to 13% due to a 74% over-refusal rate.
+$$r_t = R_{\text{term}}(o,\lambda)\cdot\mathbb{I}[\text{done}] \;-\; \Big(c(a_t) + c_{\text{tok}}\cdot\frac{\Delta\text{tok}_t}{1000}\Big)$$
 
-> **Conclusion**: Neither static generation, naive RAG, nor rigid confidence gating can satisfy the dual requirements of *high coverage* and *low hallucination*. This provides the definitive scientific justification for **Phase 2: a learned RL policy** that dynamically balances retrieval depth, verification rigor, and abstention risk.
+$$R_{\text{term}}(o, \lambda) = \begin{cases}
++1.0 & o = \text{fixed (passes visible + hidden tests)} \\
+-\lambda(1.0 + 0.25) = -1.25\lambda & o = \text{wrong\_fix\_hidden\_fail} \\
+-\lambda(1.0) = -\lambda & o \in \{\text{wrong\_fix}, \text{malformed}\} \\
+-\lambda(0.6) = -0.6\lambda & o = \text{inconclusive} \\
++0.5 & o = \text{abstain\_correct (unsolvable)} \\
+-0.5 & o = \text{abstain\_false (solvable)}
+\end{cases}$$
+
+**Action & token costs:** `SEARCH = 0.02`, `INSPECT = 0.03`, `SUGGEST = 0.05`, `VERIFY_FIX = 0.07`, `RUN_TEST = 0.08`, `ASK = 0.10`, token cost $c_{\text{tok}} = 0.04$ per 1k tokens (charged once per unique slot).
+
+**Minimum confidence threshold** for `ANSWER_FIX` to beat `ABSTAIN` on a solvable case ($r_{\text{fixed}} = 1.0$, $s_w = 1.0$, $a = -R_{\text{abstain\_false}} = 0.5$):
+
+$$p^*(\lambda) = \operatorname{clip}\!\left(\frac{\lambda s_w - a}{r_{\text{fixed}} + \lambda s_w},\ 0,\ 1\right) \implies p^*(0.5)=0.00,\quad p^*(1.0)=0.25,\quad p^*(4.0)=0.70$$
+
+*Significance:* Explicitly prices safety (wrong-fix penalty scales with $\lambda$), honesty (abstaining on unsolvable bugs pays $+0.5$), human effort (`ASK` costs more than `SEARCH`), and reward hacking (hidden-test failures incur an extra $-0.25\lambda$).
+
+### 3. Masked Double DQN Controller
+*Source:* `repoguard_v2/src/repoguard_v2/controller/dqn.py` (`DQNAgent`)
+
+- **Network:** MLP $36 \to 64 \to 64 \to 8$ (ReLU); target network $Q_{\bar{\theta}}$ synced every $C = 250$ updates.
+- **Masked $\varepsilon$-greedy exploration** ($\varepsilon_{\text{start}}=1.0$, $\varepsilon_{\text{end}}=0.05$, $N_{\text{decay}}=\max(4000, 2E)$ in Gate 4):
+  $$\varepsilon(n) = \varepsilon_{\text{start}} + \min\!\left(1,\ \frac{n}{N_{\text{decay}}}\right)(\varepsilon_{\text{end}} - \varepsilon_{\text{start}}), \qquad a = \arg\max_{a' \in \mathcal{A}_{\text{valid}}(s)} Q_\theta(s, a')$$
+- **Masked Double DQN Bellman target:**
+  $$a^* = \arg\max_{a' \in \mathcal{A}_{\text{valid}}(s')} Q_\theta(s', a'), \qquad y = r + \gamma (1 - d)\cdot \mathbb{I}\!\big[\mathcal{A}_{\text{valid}}(s') \neq \varnothing\big]\cdot Q_{\bar{\theta}}(s', a^*)$$
+- **Huber (Smooth $L_1$) TD loss:**
+  $$\mathcal{L}(\theta) = \mathbb{E}_{(s,a,r,s',d,m') \sim \mathcal{D}}\!\Big[\operatorname{SmoothL1}\big(Q_\theta(s,a),\ y\big)\Big]$$
+  Optimized with Adam ($\text{lr}=10^{-3}$, weight decay $10^{-4}$), buffer $25{,}000$, warmup $500$, batch $64$, gradient norm clip $\|\nabla_\theta \mathcal{L}\|_2 \le 10.0$.
+
+*Significance:* Decoupling action selection ($Q_\theta$) from evaluation ($Q_{\bar{\theta}}$) eliminates plain DQN overestimation bias (which causes risky over-submission under high $\lambda$); masking removes wasted illegal transitions; Huber loss + clipping stabilize learning across asymmetric penalties ($+1.0$ vs $-5.0$).
+
+### 4. Class-Balanced Validation Selection & Runtime Safety Gate
+*Sources:* `repoguard_v2/scripts/{run_gate3_real_eval.py, run_gate4_450_eval.py}`, `repoguard_v2/src/repoguard_v2/bugfix/controller_baselines.py`
+
+$$S_{\text{val}}(\pi) = \frac{1}{2}\!\left(\frac{1}{|\mathcal{V}_{\text{solv}}|}\sum_{r \in \mathcal{V}_{\text{solv}}} R_r \;+\; \frac{1}{|\mathcal{V}_{\text{unsolv}}|}\sum_{r \in \mathcal{V}_{\text{unsolv}}} R_r\right) \qquad (\text{fallback: overall mean if one set is empty})$$
+
+Selected checkpoint: $\arg\max_{e \in \mathcal{E},\; e > 0} S_{\text{val}}(\pi_e)$ — **never selects untrained episode 0 ($e = 0$)**.
+
+**`verify_pass` safety gate** (candidate thresholds $\lambda_{\min} \in \{\text{none}, 4.0, 1.0, 0.0\}$): when $\lambda \ge \lambda_{\min}$, forces `VERIFY_FIX` before `ANSWER_FIX`, and converts `ANSWER_FIX` to `ABSTAIN` if `verify_pass != 1`.
+
+*Significance:* Under class-imbalanced validation (Gate 4 val is $76.3\%$ unsolvable), raw mean reward scores trivial `always_abstain` positively ($+0.263$), causing untrained `ep=0` checkpoints to win. Under balanced scoring $S_{\text{val}}$, `always_abstain` always scores **$0.0$** regardless of skew ($0.5 \times 0.5 + 0.5 \times (-0.5) = 0$).
+
+### 5. Hybrid Code Retrieval (BM25 + LSA + Symbol + Structural + RRF)
+*Sources:* `repoguard_v2/src/repoguard_v2/retrieval/{bm25.py, dense.py, structured.py, hybrid.py}`
+
+- **Okapi BM25** ($k_1 = 1.5$, $b = 0.75$):
+  $$\operatorname{BM25}(q, D) = \sum_{t \in \text{set}(q)} \operatorname{IDF}(t)\cdot\frac{f(t,D)(k_1+1)}{f(t,D)+k_1\!\left(1-b+b\cdot\frac{|D|}{\text{avgdl}}\right)}, \qquad \operatorname{IDF}(t)=\ln\!\left(1+\frac{N-n(t)+0.5}{n(t)+0.5}\right)$$
+- **Offline LSA dense similarity** ($k \le 128$ SVD components, L2-normalized rows):
+  $$w_{i,t} = (1+\ln \text{tf}_{i,t})\left(\ln\frac{1+N}{1+\text{df}_t}+1\right), \quad \mathbf{X}\approx\mathbf{U}_k\mathbf{\Sigma}_k\mathbf{V}_k^\top, \quad \operatorname{LSA}(q, D_i)=\mathbf{d}_i^\top\hat{\mathbf{q}}$$
+  *(Optional neural drop-in: `sentence-transformers/all-MiniLM-L6-v2`.)*
+- **Symbol & structural scores:** Exact match resolving to $h$ symbols scores $1/\sqrt{h}$; near-miss (`SequenceMatcher` $\ge 0.75$) scores $0.8 \cdot \text{sim}$; suppressed on `"callers"` intent. Call-graph scores: callers `1.0`, target `1.0`, callees `0.7`, parent class `0.5`, named file `0.4`, module imports `1.0`.
+- **Normalized Reciprocal Rank Fusion** ($k = 60$, deduplicating `#part1/#part2` windows):
+  $$\operatorname{RRF}(d) = \min\!\left(1.0,\ \frac{\sum_{m \in \mathcal{M}_{\text{active}}} 1/(k + \operatorname{rank}_m(d))}{|\mathcal{M}_{\text{active}}|/(k+1)}\right)$$
+
+*Significance:* Pure-rank fusion combines unbounded BM25, $[-1,1]$ cosine similarity, and $[0,1]$ graph signals on a calibrated $[0,1]$ scale fed straight into DQN risk features (`retr_top1`, `retr_margin`).
+
+### 6. "Did You Mean" Suggestion Engine
+*Source:* `repoguard_v2/src/repoguard_v2/bugfix/did_you_mean.py`
+
+For unresolved symbol $q$ and production symbol $s$ (tests/docs excluded):
+
+$$S_{\text{name}}(q,s)=\max\!\big(\operatorname{SeqRatio}(\text{tail}(q), s_{\text{name}}),\ \operatorname{SeqRatio}(\text{flat}(q), \text{flat}(s_{\text{name}}))\big), \qquad S_{\text{sem}}(q,s)=\frac{\mathbf{v}_q\cdot\mathbf{v}_s}{\|\mathbf{v}_q\|_2\|\mathbf{v}_s\|_2}$$
+
+$$S_{\text{comb}}(q,s)=\max\!\big(0.65\,S_{\text{name}}+0.35\,S_{\text{sem}},\ 0.90\,S_{\text{name}},\ 0.85\,S_{\text{sem}}\big) \ge 0.48$$
+
+*Significance:* The `max(...)` safeguard lets 1-char typos on undocumented functions pass threshold via `0.90 S_name`, while conceptual matches surface renamed helpers via `0.85 S_sem`; always requires explicit user confirmation (max 3 candidates).
+
+### 7. Live Spectrum-Based Fault Localization (SBFL)
+*Source:* `repoguard_v2/src/repoguard_v2/bugfix/live_sbfl.py`
+
+From call-only `sys.settrace` pytest coverage ($e_f$ failing tests calling $f$, $e_p$ passing tests calling $f$, total failing $F$, total passing $P$, $n_f = \max(0, F-e_f)$):
+
+| Formula | Equation | Status |
+| :--- | :--- | :--- |
+| **Ochiai** | $\dfrac{e_f}{\sqrt{F\cdot(e_f+e_p)}}$ | **Default** |
+| **Tarantula** | $\dfrac{e_f/F}{(e_f/F)+(e_p/P)}$ | Supported |
+| **DStar ($*\in\{2,3\}$)** | $\dfrac{e_f^*}{e_p+n_f}$ | Supported |
+| **Jaccard** | $\dfrac{e_f}{e_f+n_f+e_p}$ | Supported |
+
+*Significance:* Pinpoints faulty internal helpers executed by failing tests in $O(\text{calls})$ with zero extra dependencies when text retrieval misses them.
+
+### 8. Statistical Metrics & Value of Information
+*Sources:* `repoguard_v2/src/repoguard_v2/bugfix/diversity.py`, `repoguard_v2/scripts/run_gate4_450_eval.py`
+
+- **Non-parametric Bootstrap 95% CI** ($B = 1000$, seed `0`): $[Q_{0.025}(\bar{r}^*),\, Q_{0.975}(\bar{r}^*)]$ — no normality assumption for multimodal rewards.
+- **Oracle Diversity / Value-of-Information Gap:**
+  $$\Delta_{\text{VoI}}(\lambda) = \frac{1}{n}\sum_{i=1}^{n}\max_{\pi\in\Pi_{\le 4}} R_\lambda(\pi,c_i) - \max_{\bar{\pi}\text{ fixed}}\frac{1}{n}\sum_{i=1}^{n} R_\lambda(\bar{\pi},c_i)$$
+  In Gate 4 ($\lambda=1.0$): $\Delta_{\text{VoI}} = 0.6824 - 0.0477 = \mathbf{+0.6347}$ across 18 distinct oracle sequences.
 
 ---
 
-## Phase 2 — RL Agent (Roadmap)
+## Version Progress & Theoretical Improvements
 
-| Milestone | Description | Status |
-|:---|:---|:---:|
-| `RepoGuardEnv` implementation | Gymnasium-compatible environment with discrete action space | 🔲 Planned |
-| 18-dim state vector | Query intent, retrieval similarity, AST verification, step/token budgets | 🔲 Planned |
-| DQN training loop | Replay buffer, target network, epsilon-greedy exploration | 🔲 Planned |
-| Multi-objective reward tuning | Calibrate abstention reward vs. hallucination penalty | 🔲 Planned |
-| Comparative evaluation | RL Agent vs. Rule-Based Baseline vs. Baselines 1–3 | 🔲 Planned |
-| MLflow experiment tracking | Reward curves, Q-value loss, epsilon decay, per-epoch metrics | 🔲 Planned |
+![RepoGuard Cross-Version Progress](repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/00_version_progress.png)
+
+| Version | Task & Corpus | Model / Prompt | Key Change | Headline Result ($\lambda = 1.0$ unless noted) | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **v2 (Code-QA)** | 90 test QA items (353 total) | `Qwen2.5-Coder-3B:nf4` | Risk-conditioned DQN over AST claim checks & abstention | DQN: 54.9% cov, 8.4% halluc., **+0.403** (RAG: 35.1%, +0.094; Rule: 0.0%, +0.431) | Earlier task |
+| **v3 Gate 1 (3B / 7B v1)** | 32 pilot bugs | `Qwen-3B` vs `7B` (`v1`) | Pivot to executable bug fixing with hidden tests | 3B: **6.25% fixed (2/32)**, **53.1% malformed** · 7B v1: **18.75% fixed (6/32)**, **18.8% malformed** | Archived |
+| **v3 Gate 1 (7B v2)** | 32 pilot bugs | `Qwen-7B:nf4` @ `c03e6d35`, **`bugfix-v2`** | Strict plain-tagged patch grammar | **37.5% fixed (12/32)**, **0.0% malformed (0/32)** | Archived |
+| **v3 Gate 2** | 32 pilot bugs (offline sim) | Real retrieval + sim | Pre-GPU oracle diversity check | 9 oracle seqs; oracle `+0.813` vs best fixed `+0.429` (`+0.385` gap) | Archived |
+| **v3 Gate 3 (legacy)** | 139 bugs, 5 repos | `Qwen-7B:nf4`, `bugfix-v2` | First real 7B RL run | Std `+0.235` (5.5% wrong) · LOPO `+0.205` (6.0% wrong) *(had `_fallback_keys` leak)* | **Do not cite** |
+| **v3 Gate 3 Exact** | 139 bugs, 5 repos (2,020 slots) | `Qwen-7B:nf4`, `bugfix-v2` | Zero-fallback replay, strict `SUGGEST`, prod-only DYM, `verify_pass` gate | 15 oracle seqs · Std DQN `+0.230` (0.4% wrong) vs Rule `+0.212` · LOPO `+0.195` vs Rule `+0.209` | Archived |
+| **v3 Gate 4 Initial** | **411 bugs, 14 repos** (5,940 slots) | `Qwen-7B:nf4`, `bugfix-v2` | 3× corpus scale; raw mean val selection | Std DQN 37.6% solv (`+0.130`, *2/5 seeds ep=0 collapse*) · LOPO `+0.260` (37 wrong) vs Rule `+0.155` | Archived |
+| **v3 Gate 4 Balanced** | **411 bugs, 14 repos** (5,940 slots) | `Qwen-7B:nf4`, `bugfix-v2` | **Balanced val selection + ep-0 exclusion** | Std DQN **`+0.296`**, **100.0% prec (315/315)**, **67.7% solv**, **0/870 wrong** (vs Rule `+0.185`) · LOPO **`+0.238`** (vs Rule `+0.155`) | **LATEST (cite)** |
+| **v3 Live Pipeline** | Live uploaded projects (`validators`) | `Qwen-7B:nf4`, **`bugfix-live-edit-v1`** | Full-fn context, source-first retrieval, safe trim, whole-line `SEARCH/REPLACE`, SBFL (≤3 suspects × 1 retry), history isolation | Both `validators` repro bugs (`domain.py:52`, `email.py:63`): **`Verified by tests` (`1350 passed, 0 failed`)** *(engineering check, separate from benchmark)* | Active live path |
+
+### Why Each Transition Improved (Theoretical Summary)
+1. **v2 → v3:** Moves from static AST fact checking (cannot verify behavior) to executable test oracles with hidden tests, turning hallucination control into a verifiable sequential MDP with real information-gathering costs.
+2. **Gate 1 (`3B` → `7B v1` → `7B v2`):** Scaling model capacity tripled fix rate (`6.25% → 18.75%`); enforcing the deterministic `bugfix-v2` grammar eliminated parser noise (`18.8% → 0.0%` malformed) and doubled fix rate again (`18.75% → 37.5%`), giving RL a clean transition kernel.
+3. **Gate 2 & Exact Evidence Ladder:** 18 distinct oracle sequences with a `+0.6347` VoI gap prove no single fixed script is optimal across bugs.
+4. **Gate 3 Legacy → Exact:** Eliminating replay fallback leakage (`_fallback_keys()`), test-file leakage in `DidYouMeanEngine`, and optimistic `SUGGEST` acceptance restored true diversity (`6 → 15` seqs); adding the runtime `verify_pass` gate cut wrong fixes from `7.3–10.1%` to `0.0–0.4%`.
+5. **Gate 3 Exact → Gate 4 Initial:** Scaling 5 → 14 repos separated DQN cleanly above `rule_based` in LOPO (`+0.260` vs `+0.155`), while exposing objective hacking on the unsolvable-skewed standard validation split (`2/5` seeds collapsed to `always_abstain` at `ep=0`).
+6. **Gate 4 Initial → Gate 4 Balanced:** Replacing raw mean val reward with class-balanced $S_{\text{val}}$ and excluding `ep=0` dropped collapses from `2/5 → 0/5`, lifting standard-split DQN from `37.6%` (`+0.130`) to **`67.7%` (`+0.296`, `0/870` wrong)** in `4.09` vs `5.22` steps.
+7. **Frozen Benchmark → Live Pipeline:** Adds complete-function context, source-first retrieval, callee-first related code, safe section trimming, whole-line `SEARCH/REPLACE` (`bugfix-live-edit-v1`), and tests-first SBFL (Ochiai) tracing for real multi-file projects — without touching `bugfix-v2`, benchmark data, or DQN weights.
+
+---
+
+## Latest Benchmark Results (Gate 4 Balanced)
+
+- **Model:** `Qwen/Qwen2.5-Coder-7B-Instruct:nf4` @ `c03e6d358207e414f1eca0bb1891e29f1db0e242`, prompt `bugfix-v2`, greedy decoding.
+- **Corpus:** `411` unique real AST-mutation bugs across `14` repo-disjoint repositories (`200` solvable · `211` empirically unsolvable; `5,940` exact slots, zero fallbacks).
+- **Standard Split:** `train=178` (6 repos) · `val=59` (2 repos) · `test=174` (6 repos: `93` solvable, `81` unsolvable). Val-selected gate: **`all`**. Exported checkpoint: **`seed=2`** (`ep=4000`, balanced val `0.2602`).
+
+### Held-Out Test Split (Standard split, 5 seeds)
+
+| Policy | $\lambda$ | Fix precision | Solvable fixed | Unsolv declined | Wrong fixes | Avg steps | Mean reward [95% CI] |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **DQN (safety gate all)** | 0.5 | 100.0% (313/313) | 67.3% (313/465) | 405/405 | 0/870 | 4.04 | **+0.2955** [0.2581, 0.3298] |
+| **DQN (safety gate all)** | 1.0 | 100.0% (315/315) | 67.7% (315/465) | 405/405 | 0/870 | 4.09 | **+0.2963** [0.2592, 0.3299] |
+| **DQN (safety gate all)** | 4.0 | 99.7% (289/290) | 62.2% (289/465) | 405/405 | 1/870 | 3.91 | **+0.2644** [0.2267, 0.3019] |
+| DQN (ungated) | 1.0 | 85.0% (313/368) | 67.3% (313/465) | 365/405 | 55/870 | 3.90 | +0.2321 [0.1877, 0.2749] |
+| Rule-based (safety gate all) | 0.5 | 100.0% (70/70) | 75.3% (70/93) | 81/81 | 0/174 | 4.80 | +0.2931 [0.2028, 0.3720] |
+| Rule-based (safety gate all) | 1.0 | 100.0% (66/66) | 71.0% (66/93) | 81/81 | 0/174 | 5.22 | +0.1845 [0.0951, 0.2692] |
+| Rule-based (safety gate all) | 4.0 | 100.0% (66/66) | 71.0% (66/93) | 81/81 | 0/174 | 5.22 | +0.1845 [0.0951, 0.2692] |
+| Rule-based (original) | 0.5 | 43.8% (71/162) | 76.3% (71/93) | 8/81 | 91/174 | 4.80 | -0.1237 [-0.2501, -0.0050] |
+| Search + Test + Verify | 1.0 | 100.0% (44/44) | 47.3% (44/93) | 81/81 | 0/174 | 4.00 | +0.1243 [0.0405, 0.2042] |
+| Search + Fix (no verify) | 1.0 | 36.0% (31/86) | 33.3% (31/93) | 45/81 | 55/174 | 2.00 | -0.1773 [-0.2982, -0.0560] |
+| LLM only | 1.0 | 5.0% (3/60) | 3.2% (3/93) | 56/81 | 57/174 | 1.00 | -0.2840 [-0.3791, -0.1982] |
+
+### 14-Fold Leave-One-Project-Out (3 seeds / fold; fold gates: `8 all`, `2 strict_only`, `4 none`)
+
+| Policy | $\lambda$ | Fix precision | Solvable fixed | Unsolv declined | Wrong fixes | Avg steps | Mean reward [95% CI] |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **DQN (val-selected gate)** | 0.5 | 86.4% (401/464) | 66.8% (401/600) | 580/633 | 63/1233 | 3.96 | **+0.2631** [0.2294, 0.2963] |
+| **DQN (val-selected gate)** | 1.0 | 87.2% (390/447) | 65.0% (390/600) | 585/633 | 57/1233 | 3.92 | **+0.2384** [0.2046, 0.2716] |
+| **DQN (val-selected gate)** | 4.0 | 92.4% (352/381) | 58.7% (352/600) | 605/633 | 29/1233 | 4.05 | **+0.1648** [0.1223, 0.2025] |
+| DQN (ungated) | 1.0 | 82.0% (387/472) | 64.5% (387/600) | 561/633 | 85/1233 | 3.73 | +0.2165 [0.1806, 0.2524] |
+| Rule-based (safety gate all) | 0.5 | 93.1% (148/159) | 74.0% (148/200) | 200/211 | 11/411 | 4.83 | +0.2528 [0.1993, 0.3031] |
+| Rule-based (safety gate all) | 1.0 | 92.3% (144/156) | 72.0% (144/200) | 200/211 | 12/411 | 5.26 | +0.1552 [0.0981, 0.2129] |
+| Rule-based (safety gate all) | 4.0 | 92.3% (144/156) | 72.0% (144/200) | 200/211 | 12/411 | 5.26 | +0.0931 [0.0100, 0.1697] |
+| Search + Test + Verify | 1.0 | 90.5% (95/105) | 47.5% (95/200) | 201/211 | 10/411 | 4.00 | +0.1125 [0.0574, 0.1644] |
+| Search + Fix (no verify) | 1.0 | 30.7% (59/192) | 29.5% (59/200) | 115/211 | 133/411 | 2.00 | -0.1928 [-0.2618, -0.1134] |
+| LLM only | 1.0 | 2.4% (3/126) | 1.5% (3/200) | 157/211 | 123/411 | 1.00 | -0.2301 [-0.2865, -0.1725] |
+
+**Curated evaluator plots** (`repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/`):
+- `00_version_progress.png` — Cross-version evolution (Gate 1 → Gate 4 Balanced)
+- `01_held_out_policy_comparison.png` — Precision, Solvable Recall, and Mean Reward (95% CI)
+- `02_balanced_selection_impact.png` — Before vs. after balanced selection + all 5 per-seed bars (`seed=2` exported)
+- `03_lopo_strictness_risk_dial.png` — 14-fold unseen-repo reward & wrong-fix rate across Quick/Balanced/Strict
+- `04_per_repo_generalization.png` — Per-repo unseen-project precision & solvable recall
+
+---
+
+## Metric Definitions & Scientific Disclosures
+
+Always label which denominator is quoted (~46.6% of held-out test cases are empirically unsolvable):
+- **`fix_precision`** = `fixed / answered` (correctness among proposed patches)
+- **`solvable_fixed_rate`** = `solvable_fixed / n_solvable` (recall on solvable bugs)
+- **`fixed_rate`** = `fixed / n` (overall fraction across *all* episodes including unsolvable)
+- **`wrong_fix_rate`** = `wrong_fixes / n` (includes hidden-test failures)
+- **`unsolvable_abstain_rate`** = `unsolvable_abstained / n_unsolvable` (true decline rate)
+
+**Mandatory disclosures for report & IEEE paper:**
+1. **Post-hoc `verify_pass` safety gate:** Idea added after inspecting earlier (fallback-affected) Gate 3 test results; mode/threshold selected strictly on validation projects in Gate 3 Exact and Gate 4.
+2. **Post-hoc balanced validation selection & ep-0 exclusion:** Added after inspecting the earlier Gate 4 test results and observing that 2 of 5 standard-split seeds collapsed to always-abstain at episode 0 on the `itsdangerous`-skewed validation split.
+3. **Validation repo anomaly (`itsdangerous`):** In the saved Gate 4 outcomes, `itsdangerous` has `0/31` solvable cases due to pytest collection/import errors (`80` visible and `66` hidden slots). Balanced scoring mitigates its class-imbalance bias on validation, not the missing test dependency.
+4. **LOPO fold gates & hidden-test failures:** LOPO selected gates per fold (`8 all`, `2 strict_only`, `4 none`), so `dqn_val_selected_gate` has non-zero wrong fixes (`57/1233` = `4.6%` at $\lambda=1.0$). `rule_based (gate=all)` also retains `12/411` (`2.9%`) wrong fixes in LOPO from patches that passed visible tests yet failed held-back hidden tests.
+5. **Live pipeline separation:** `bugfix-live-edit-v1` + SBFL was verified on reproduction bugs (`validators`), not yet re-benchmarked across the 411-case Gate 4 corpus.
 
 ---
 
 ## Repository Structure
 
-```
+```text
 Repo-Guard/
-├── configs/                        # Experiment configuration files
-│   ├── config.yaml                 # App-level settings (host, port, mock mode)
-│   ├── model_config.yaml           # LLM model parameters (Qwen2.5, 4-bit, temp=0.1)
-│   ├── retrieval_config.yaml       # Embedding model, FAISS settings, top-K
-│   ├── rl_config.yaml              # DQN hyperparameters, reward weights
-│   └── repos.yaml                  # Pinned benchmark repository snapshots
-│
-├── data/
-│   ├── baseline/                   # Raw inference outputs (JSONL traces)
-│   ├── questions/                  # Benchmark question sets
-│   │   └── baseline_questions.jsonl  # 100 questions (50 answerable + 50 traps)
-│   ├── indexes/                    # Generated FAISS indexes & symbol tables
-│   ├── repos/                      # Cloned target repositories
-│   ├── experiments/                # MLflow experiment artifacts
-│   ├── processed/                  # Processed data files
-│   └── raw/                        # Raw data files
-│
-├── docs/                           # Project documentation
-│   ├── project_overview.md         # Problem statement & solution overview
-│   ├── architecture.md             # Full architecture specification
-│   ├── research_methodology.md     # Hypothesis, baselines, evaluation metrics
-│   ├── data_schema.md              # Pydantic models & data contracts
-│   ├── development_setup.md        # Developer onboarding guide
-│   ├── deployment_guide.md         # Docker & cloud deployment
-│   ├── api_documentation.md        # API endpoint reference
-│   ├── index_schema.md             # Index file format specification
-│   └── team_responsibilities.md    # Team role assignments
-│
-├── reports/                        # Generated evaluation reports
-│   ├── baseline_results.csv        # Phase 1 metrics summary
-│   ├── phase1_baseline_report.md   # Detailed Phase 1 analysis
-│   └── index_validation/           # Per-repository index validation reports
-│
-├── scripts/                        # CLI entry-points
-│   ├── run_baseline.py             # Run baseline inference
-│   ├── evaluate_baseline.py        # Compute evaluation metrics
-│   ├── build_index.py              # Build repository index
-│   ├── fetch_repos.py              # Clone pinned repositories
-│   ├── generate_questions.py       # Generate benchmark questions
-│   ├── search_index.py             # Interactive index search
-│   └── validate_index.py           # Validate index integrity
-│
-├── src/repoguard/                  # Core library
-│   ├── repository/                 # AST parser, call graph, passage builder, indexer
-│   ├── retrieval/                  # Embedder, FAISS search
-│   ├── verification/               # Claim extractor, structural verifier
-│   ├── agent/                      # RL environment, policy, reward, state, controller
-│   ├── evaluation/                 # Metrics computation, batch evaluator
-│   ├── api/                        # FastAPI routes
-│   ├── llm.py                      # Frozen LLM inference engine
-│   ├── baselines.py                # Baseline strategy implementations
-│   ├── config.py                   # Configuration loader
-│   ├── schemas.py                  # Shared Pydantic data models
-│   ├── exceptions.py               # Custom exception hierarchy
-│   └── logging_config.py           # Structured logging setup
-│
-├── tests/                          # Test suite
-│   ├── unit/                       # Unit tests (parser, indexer, callgraph, retrieval)
-│   ├── integration/                # Integration tests
-│   ├── fixtures/                   # Test fixtures (sample repos)
-│   ├── test_llm.py                 # LLM inference tests
-│   └── conftest.py                 # Shared pytest fixtures
-│
-├── frontend/                       # React + Vite + TypeScript web UI
-├── deployment/docker/              # Docker configuration
-├── experiments/                    # Experiment configs & results
-│
-├── .env.example                    # Environment variable template
-├── pyproject.toml                  # Build config, dependencies, linting rules
-├── setup.py                        # Setuptools entry-point
-├── Makefile                        # Common dev commands
-├── CONTRIBUTING.md                 # Contribution guidelines & branch strategy
-├── CODE_OF_CONDUCT.md              # Code of conduct
-├── LICENSE                         # Apache License 2.0
-└── README.md                       # This file
+├── frontend/                                # React 19 + Vite + Tailwind 4 chat workspace
+├── repoguard_v2/
+│   ├── configs/                             # default.yaml, repos.yaml, repos_gate4_450.yaml
+│   ├── data/
+│   │   ├── bugfix_gate4_450/                # Active 411-case Gate 4 exact dataset & outcomes
+│   │   ├── bugfix_v3/                       # Exact runtime replay files (BugFixService)
+│   │   └── bugfix_pilot/cases.jsonl         # Test fixture dependency
+│   ├── docs/                                # Core living docs (architecture, algorithms, methodology, ...)
+│   ├── notebooks/                           # Latest Colab & Kaggle Gate 4 notebooks
+│   ├── outputs/
+│   │   ├── bugfix_gate4_450_balanced/       # Latest report JSON, summary_table.md, 5 curated plots
+│   │   └── bugfix_gate3_exact/*.json        # Served by GET /api/v3/benchmarks/gate3
+│   ├── scripts/
+│   │   ├── start_app.py                     # One-command launcher (checkpoint + build + serve)
+│   │   ├── ensure_bugfix_checkpoint.py      # Generates outputs/demo/bugfix_dqn.pt if missing
+│   │   ├── colab_llm_server.py              # Remote Colab Qwen-7B inference server
+│   │   ├── harvest_gate4_450.py             # Gate 4 bug harvester
+│   │   ├── run_gate4_450_eval.py            # Gate 4 training, LOPO eval & --export-demo
+│   │   ├── run_gate3_real_eval.py           # Shared balanced_val_score & train_dqn helpers
+│   │   ├── run_gate4b_sbfl_eval.py          # Optional SBFL localization benchmark
+│   │   ├── plot_gate4_evaluator.py          # Generates 01..04 curated evaluator plots
+│   │   └── plot_version_progress.py         # Generates 00_version_progress.png (uses local archive)
+│   ├── src/repoguard_v2/                    # Core library (bugfix/, controller/, retrieval/, llm/, chat/, storage/)
+│   └── tests/                               # 132 backend unit/integration tests
+├── deployment/                              # Docker assets
+├── compose.yaml                             # Container compose config
+├── start-workspace.cmd                      # Windows quick launcher
+├── DEMO_SCRIPT.md                           # 3-minute walkthrough guide
+└── README.md                                # Single authoritative guide (this file)
+```
+
+*Archived locally via `.gitignore` (not tracked in clean clones):* earlier superseded benchmark folders (`bugfix_gate2/`, `bugfix_gate3/`, `bugfix_gate4_450/`), intermediate caches (`cache/`), runtime GUI DB/uploads (`outputs/gui/`), local checkpoints (`outputs/demo/`), legacy v2 datasets/docs (`docs/results_qwen/`, `docs/results.md`, `docs/paper/`, etc.), old notebooks/scripts, and planning drafts.
+
+---
+
+## Installation, Running & Testing
+
+### One-command launch (local GUI + API on one port)
+
+```powershell
+# Windows (PowerShell)
+$env:RG_GENERATOR="remote"   # or "simulated" (offline) / "qwen" (local 3B GPU)
+$env:RG_REMOTE_URL="https://your-colab-tunnel.trycloudflare.com"
+.\.venv\Scripts\python.exe repoguard_v2\scripts\start_app.py
+```
+
+Or run `start-workspace.cmd` on Windows. Open `http://127.0.0.1:8000/app/`. Remote Colab URLs and local fallback preferences can also be configured in **Settings**.
+
+### Retrain Gate 4 (balanced selection, CPU-only) & export checkpoint
+
+```powershell
+$env:PYTHONPATH="repoguard_v2\src"
+python repoguard_v2\scripts\run_gate4_450_eval.py `
+  --outcomes repoguard_v2\data\bugfix_gate4_450\real_outcomes_exact_gate4_450_qwen7b.jsonl `
+  --save-dir repoguard_v2\outputs\bugfix_gate4_450_balanced `
+  --export-demo
+```
+
+### Testing
+
+```powershell
+# Backend (132 passed; isolated from local outputs/demo/ checkpoints)
+$env:PYTHONPATH="repoguard_v2\src"
+.\.venv\Scripts\python.exe -m pytest repoguard_v2\tests -q
+
+# Frontend (12 passed + TypeScript & Vite build)
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
 ---
 
-## Installation & Setup
+## Contributing & License
 
-### Prerequisites
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Licensed under the **Apache License 2.0** ([LICENSE](LICENSE)).
 
-- **Python** 3.10 or 3.11
-- **Node.js** 18+ (for frontend)
-- **Git**
-- **Hardware**: Works on CPU-only machines (mock mode). GPU recommended for live inference (NVIDIA with ≥ 6 GB VRAM).
-
-### Quickstart
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/<your-org>/Repo-Guard.git
-cd Repo-Guard
-
-# 2. Create and activate a virtual environment
-python -m venv .venv
-# Windows (PowerShell):
-.venv\Scripts\Activate.ps1
-# Linux/macOS:
-source .venv/bin/activate
-
-# 3. Copy environment config
-cp .env.example .env
-
-# 4. Install dependencies
-pip install -e ".[dev]"          # Core + dev/test tools
-
-# Optional: Install ML libraries (PyTorch, Transformers, FAISS)
-pip install -e ".[ml]"           # Required only for live neural inference
-
-# Install everything:
-pip install -e ".[all]"
-```
-
-### Mock Mode vs Live ML Mode
-
-Set in `.env`:
-
-| Mode | `MOCK_MODE` | Description |
-|:---|:---:|:---|
-| **Mock** (default) | `true` | Fast, deterministic mock LLM/embedder/FAISS. No GPU or model downloads needed. Perfect for development, testing, and CI. |
-| **Live** | `false` | Loads real `Qwen2.5-Coder-3B-Instruct` and `all-MiniLM-L6-v2`. Requires PyTorch + compatible GPU. |
-
----
-
-## Usage
-
-### Fetch & Index a Repository
-
-```bash
-# Clone pinned benchmark repositories
-python scripts/fetch_repos.py schedule
-
-# Build the repository index (symbols, call graph, passages)
-python scripts/build_index.py --repo schedule
-```
-
-### Run Baseline Inference
-
-```bash
-# Full 100-question benchmark (runs in 20-question shards)
-python scripts/run_baseline.py \
-    --config configs/model_config.yaml \
-    --questions data/questions/baseline_questions.jsonl \
-    --output data/baseline/raw_outputs.jsonl
-
-# Single shard (0-based index; shard 2 = questions 41-60)
-python scripts/run_baseline.py --batch-index 2
-```
-
-### Evaluate Results
-
-```bash
-python scripts/evaluate_baseline.py
-# Outputs: reports/baseline_results.csv
-```
-
-For the versioned Phase 2 benchmark, retrieval ablation, and paired baseline
-commands, see the [Phase 2 evaluation handoff](reports/phase2_member2_evaluation.md).
-
-### Run the Backend API
-
-```bash
-uvicorn repoguard.api.main:app --host 0.0.0.0 --port 8000 --reload
-# Interactive docs: http://localhost:8000/docs
-# Health check:     http://localhost:8000/health
-```
-
-### Run the Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-# Open http://localhost:5173
-```
-
----
-
-## Configuration Reference
-
-| File | Purpose | Key Parameters |
-|:---|:---|:---|
-| `configs/config.yaml` | App settings | `host`, `port`, `mock_mode`, `cors_origins` |
-| `configs/model_config.yaml` | LLM inference | `model: Qwen/Qwen2.5-Coder-3B-Instruct`, `quantization_bits: 4`, `max_new_tokens: 128`, `temperature: 0.1` |
-| `configs/retrieval_config.yaml` | Embedding & search | `embedding_model: all-MiniLM-L6-v2`, `top_k: 5`, `similarity_threshold: 0.35` |
-| `configs/rl_config.yaml` | RL training | `algorithm: DQN`, `state_dim: 18`, `action_dim: 6`, `gamma: 0.99`, `lr: 0.0005` |
-| `configs/repos.yaml` | Benchmark repos | Pinned commits for `schedule`, `python-dotenv`, `cachetools`, `python-tabulate`, `requests` |
-| `.env` / `.env.example` | Environment variables | All of the above plus `MLFLOW_TRACKING_URI`, `VITE_API_BASE_URL` |
-
----
-
-## Testing
-
-```bash
-pytest
-```
-
-All tests pass in mock mode without GPU or model downloads:
-
-```
-89 passed, 2 skipped
-```
-
-Test coverage includes:
-- **AST Parser** — function/class/import extraction across nested packages
-- **Call Graph** — intra-module and cross-module caller-callee resolution
-- **Indexer** — end-to-end index generation and manifest validation
-- **Retrieval** — embedding, FAISS index build/query, evidence mapping
-- **LLM Inference** — model loading, prompt building, token counting, mock/live modes
-
----
-
-## Benchmark Repositories
-
-| Repository | License | Role | Commit |
-|:---|:---|:---|:---|
-| [`dbader/schedule`](https://github.com/dbader/schedule) | MIT | Primary (Phase 1 development & baseline) | `82a43db` |
-| [`theskumar/python-dotenv`](https://github.com/theskumar/python-dotenv) | BSD-3-Clause | Training | `4fbc6ff` |
-| [`tkem/cachetools`](https://github.com/tkem/cachetools) | MIT | Training | `c5de513` |
-| [`astanin/python-tabulate`](https://github.com/astanin/python-tabulate) | MIT | Training | `268615a` |
-| [`psf/requests`](https://github.com/psf/requests) | Apache-2.0 | Held-out (generalization test only) | `3c7baaa` |
-
----
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. Summary:
-
-1. **Fork** the repo and create a feature branch (`feature/your-topic`).
-2. Follow existing code style — enforced by `ruff` (config in `pyproject.toml`).
-3. Write or update tests for any new behaviour.
-4. Ensure `pytest` and `ruff check src/ tests/` pass before opening a PR.
-5. **Do not modify `src/repoguard/schemas.py`** without team consensus (see [Golden Rule](CONTRIBUTING.md#3-the-golden-rule-shared-interface-immutability)).
-
-### Branch Strategy
-
-| Branch | Purpose |
-|:---|:---|
-| `main` | Protected, stable, passes CI |
-| `llm` | Member 3 — Frozen LLM inference, RL environment, baselines |
-| `feature/indexer` | Member 1 — Repository intelligence & retrieval |
-| `feature/verifier` | Member 2 — Structural verification & claim extraction |
-
----
-
-## License
-
-This project is licensed under the **Apache License 2.0** — see the [LICENSE](LICENSE) file for details.
-
----
-
-<sub>Last updated: November 22, 2026</sub>
+<sub>Last updated: December 29, 2026</sub>
