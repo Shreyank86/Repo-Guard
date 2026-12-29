@@ -1,0 +1,8 @@
+{
+  "seed": 4,
+  "best_val_reward": 0.1737,
+  "best_ep": 3500,
+  "init_abstain_share": 0.051,
+  "final_abstain_share": 0.712,
+  "collapse_flagged": false
+}
