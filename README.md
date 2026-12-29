@@ -35,7 +35,7 @@ Coding LLMs often produce **plausible but incorrect patches** because they: (1) 
 | :--- | :--- |
 | **Evidence-First** | Every patch is grounded in retrieved/traced repository source, AST structure, and (when permitted) sandboxed pytest results. |
 | **Executable Ground Truth** | Natural language explanations are fallible; a patch is verified only when it passes real tests (including held-back hidden tests in benchmarks). |
-| **Adaptive Risk-Sensitive Control** | One risk-conditioned Double DQN policy decides step-by-step how much evidence to gather and when to answer or abstain under user strictness $\lambda$. |
+| **Adaptive Risk-Sensitive Control** | One risk-conditioned Double DQN policy decides step-by-step how much evidence to gather and when to answer or abstain under user strictness λ. |
 | **Hard Safety Separation** | RL learns *efficiency and evidence selection*; a deterministic runtime `verify_pass` safety gate blocks unverified or failing patch submission. |
 | **Hardware Pragmatism** | Runs on a single developer laptop (e.g., 6 GB VRAM RTX 3050 / 24 GB RAM) via a plug-and-play `ModelHost` (remote Colab Qwen-7B 4-bit NF4 with local Qwen-3B failover or offline simulator). |
 
@@ -136,10 +136,10 @@ flowchart LR
 | Layer | Module(s) | Responsibility | Significance |
 | :--- | :--- | :--- | :--- |
 | **Static Intelligence** | `ingestion/python_parser.py`, `indexing/{chunker,index_store}.py` | Two-pass AST symbol table, import & call-graph edges, complete function retrieval | Grounds every prompt, retrieval step, and edit in exact AST structure instead of naive line splitting. |
-| **Multi-Signal Retrieval** | `retrieval/{bm25,dense,structured,hybrid}.py` | BM25 + LSA + symbol + structural retrieval fused via RRF ($k=60$) | Combines lexical, semantic, identifier, and call-graph cues without brittle manual weight tuning. |
+| **Multi-Signal Retrieval** | `retrieval/{bm25,dense,structured,hybrid}.py` | BM25 + LSA + symbol + structural retrieval fused via RRF (k = 60) | Combines lexical, semantic, identifier, and call-graph cues without brittle manual weight tuning. |
 | **Disambiguation** | `bugfix/did_you_mean.py` | Typo/semantic symbol matching on production code (tests excluded) | Turns silent mis-targeting into explicit developer confirmation (`SUGGEST`). |
 | **Fault Localization** | `bugfix/live_sbfl.py` | Call-only `sys.settrace` pytest plugin + Ochiai ranking (live path) | Pinpoints root-cause helper functions executed by failing tests even when omitted from the bug report. |
-| **RL Policy** | `controller/dqn.py`, `bugfix/{env,features}.py` | Risk-conditioned Double DQN with action masking over 36-dim state | Adapts evidence-gathering depth to bug difficulty and $\lambda$, saving steps & tokens (`3.9–4.1` vs `5.2` steps). |
+| **RL Policy** | `controller/dqn.py`, `bugfix/{env,features}.py` | Risk-conditioned Double DQN with action masking over 36-dim state | Adapts evidence-gathering depth to bug difficulty and λ, saving steps & tokens (`3.9–4.1` vs `5.2` steps). |
 | **Safety Gate** | `bugfix/controller_baselines.py` (`with_verify_safety_gate`) | Blocks unverified or failing patch submission | Separates *learned efficiency* (RL) from *hard safety* (runtime verification): `0/870` wrong fixes on Gate 4 std split. |
 | **Isolated Sandbox** | `bugfix/sandbox.py`, `bugfix/verifier.py` | Temp copy, stripped env, outbound socket block, timeout, AST syntax check | Leaves the original project unmodified; asks user permission before executing project tests *(not full OS-container isolation)*. |
 | **Plug-and-Play LLM** | `llm/host.py`, `scripts/colab_llm_server.py` | Unified `ModelHost`: Remote Colab Qwen-7B → Local Qwen-3B failover / `SimulatedHost` | Runs real 7B inference via Colab on laptop hardware while remaining offline-testable and disconnect-tolerant. |
@@ -160,111 +160,172 @@ Every equation below is transcribed directly from the active `repoguard_v2` sour
 ### 1. Bug-Fixing MDP & Risk Encoding
 *Source:* `repoguard_v2/src/repoguard_v2/bugfix/{env.py, features.py}`
 
-$$\mathcal{M} = (\mathcal{S}, \mathcal{A}, P, R_\lambda, \gamma, T_{\max})$$
+```text
+M = (S, A, P, R_λ, γ, T_max)
+```
 
-- **State $\mathcal{S} \subseteq [0, 1]^{36}$:** 36 normalized, repo-agnostic, runtime-only features (no `case_id`, repo name, file path, symbol name, mutation type, or hidden-test information ever enters $s_t$).
-- **Actions $\mathcal{A}$ (8 discrete):** $\{\text{SEARCH}, \text{INSPECT}, \text{RUN\_TEST}, \text{ASK}, \text{SUGGEST}, \text{VERIFY\_FIX}, \text{ANSWER\_FIX}, \text{ABSTAIN}\}$
-- **Discount & horizon:** $\gamma = 0.99$, $T_{\max} = 6$ (at step $t = T_{\max}-1$, only terminal actions $\{\text{ANSWER\_FIX}, \text{ABSTAIN}\}$ are valid).
-- **Log-uniform risk sampling during training** ($[\lambda_{\min}, \lambda_{\max}] = [0.25, 4.0]$; eval grid $\{0.5, 1.0, 4.0\}$):
-  $$\lambda \sim \exp\!\Big(\mathcal{U}\big(\ln \lambda_{\min},\ \ln \lambda_{\max}\big)\Big), \qquad \tilde{\lambda} = \operatorname{clip}\!\left(\frac{\ln(\max(\lambda, 10^{-6}) / \lambda_{\min})}{\ln(\lambda_{\max} / \lambda_{\min})},\ 0,\ 1\right)$$
+- **State S ⊆ [0, 1]³⁶:** 36 normalized, repo-agnostic, runtime-only features (no `case_id`, repo name, file path, symbol name, mutation type, or hidden-test information ever enters `s_t`).
+- **Actions A (8 discrete):** `{SEARCH, INSPECT, RUN_TEST, ASK, SUGGEST, VERIFY_FIX, ANSWER_FIX, ABSTAIN}`
+- **Discount & horizon:** `γ = 0.99`, `T_max = 6` (at step `t = T_max - 1`, only terminal actions `{ANSWER_FIX, ABSTAIN}` are valid).
+- **Log-uniform risk sampling during training** (`[λ_min, λ_max] = [0.25, 4.0]`; eval grid `{0.5, 1.0, 4.0}`):
+
+```text
+λ ~ exp( Uniform( ln(λ_min), ln(λ_max) ) )
+
+λ_norm = clip( ln(max(λ, 1e-6) / λ_min) / ln(λ_max / λ_min),  0,  1 )
+```
+
 - **Bounded feature scalings:**
-  $$\text{report\_length\_norm} = \frac{\min(\text{words}, 60)}{60}, \quad \text{evidence\_count\_norm} = \frac{\min(\#\text{chunks}, 8)}{8}, \quad \text{step\_fraction} = \min\!\left(1,\frac{t}{T_{\max}}\right), \quad \text{tokens\_norm} = \min\!\left(1,\frac{\text{tokens}}{6000}\right)$$
 
-*Significance:* Log-uniform sampling lets **one single network** learn an entire continuous family of risk-sensitive policies conditioned on $\tilde{\lambda}$, while zero-leakage $[0,1]$ features ensure generalization to unseen repositories.
+```text
+report_length_norm  = min(words, 60) / 60
+evidence_count_norm = min(#chunks, 8) / 8
+step_fraction       = min(1, t / T_max)
+tokens_norm         = min(1, tokens / 6000)
+```
+
+*Significance:* Log-uniform sampling lets **one single network** learn an entire continuous family of risk-sensitive policies conditioned on `λ_norm`, while zero-leakage `[0, 1]` features ensure generalization to unseen repositories.
 
 ### 2. Risk-Sensitive Reward & Decision-Theoretic Threshold
 *Source:* `repoguard_v2/src/repoguard_v2/bugfix/env.py` (`bugfix_terminal_reward`, `bugfix_answer_threshold`)
 
-$$r_t = R_{\text{term}}(o,\lambda)\cdot\mathbb{I}[\text{done}] \;-\; \Big(c(a_t) + c_{\text{tok}}\cdot\frac{\Delta\text{tok}_t}{1000}\Big)$$
+```text
+r_t = R_term(o, λ) · I[done]  −  ( c(a_t) + c_tok · Δtok_t / 1000 )
 
-$$R_{\text{term}}(o, \lambda) = \begin{cases}
-+1.0 & o = \text{fixed (passes visible + hidden tests)} \\
--\lambda(1.0 + 0.25) = -1.25\lambda & o = \text{wrong\_fix\_hidden\_fail} \\
--\lambda(1.0) = -\lambda & o \in \{\text{wrong\_fix}, \text{malformed}\} \\
--\lambda(0.6) = -0.6\lambda & o = \text{inconclusive} \\
-+0.5 & o = \text{abstain\_correct (unsolvable)} \\
--0.5 & o = \text{abstain\_false (solvable)}
-\end{cases}$$
+R_term(o, λ) =
+  +1.0                      if o = fixed  (passes visible + hidden tests)
+  −λ · (1.0 + 0.25) = −1.25λ   if o = wrong_fix_hidden_fail
+  −λ · 1.0          = −λ       if o ∈ {wrong_fix, malformed}
+  −λ · 0.6          = −0.6λ    if o = inconclusive
+  +0.5                      if o = abstain_correct  (unsolvable)
+  −0.5                      if o = abstain_false    (solvable)
+```
 
-**Action & token costs:** `SEARCH = 0.02`, `INSPECT = 0.03`, `SUGGEST = 0.05`, `VERIFY_FIX = 0.07`, `RUN_TEST = 0.08`, `ASK = 0.10`, token cost $c_{\text{tok}} = 0.04$ per 1k tokens (charged once per unique slot).
+**Action & token costs:** `SEARCH = 0.02`, `INSPECT = 0.03`, `SUGGEST = 0.05`, `VERIFY_FIX = 0.07`, `RUN_TEST = 0.08`, `ASK = 0.10`, token cost `c_tok = 0.04` per 1k tokens (charged once per unique slot).
 
-**Minimum confidence threshold** for `ANSWER_FIX` to beat `ABSTAIN` on a solvable case ($r_{\text{fixed}} = 1.0$, $s_w = 1.0$, $a = -R_{\text{abstain\_false}} = 0.5$):
+**Minimum confidence threshold** for `ANSWER_FIX` to beat `ABSTAIN` on a solvable case (`r_fixed = 1.0`, `s_w = 1.0`, `a = −R_abstain_false = 0.5`):
 
-$$p^*(\lambda) = \operatorname{clip}\!\left(\frac{\lambda s_w - a}{r_{\text{fixed}} + \lambda s_w},\ 0,\ 1\right) \implies p^*(0.5)=0.00,\quad p^*(1.0)=0.25,\quad p^*(4.0)=0.70$$
+```text
+p*(λ) = clip( (λ · s_w − a) / (r_fixed + λ · s_w),  0,  1 )
 
-*Significance:* Explicitly prices safety (wrong-fix penalty scales with $\lambda$), honesty (abstaining on unsolvable bugs pays $+0.5$), human effort (`ASK` costs more than `SEARCH`), and reward hacking (hidden-test failures incur an extra $-0.25\lambda$).
+p*(0.5) = 0.00     p*(1.0) = 0.25     p*(4.0) = 0.70
+```
+
+*Significance:* Explicitly prices safety (wrong-fix penalty scales with λ), honesty (abstaining on unsolvable bugs pays `+0.5`), human effort (`ASK` costs more than `SEARCH`), and reward hacking (hidden-test failures incur an extra `−0.25λ`).
 
 ### 3. Masked Double DQN Controller
 *Source:* `repoguard_v2/src/repoguard_v2/controller/dqn.py` (`DQNAgent`)
 
-- **Network:** MLP $36 \to 64 \to 64 \to 8$ (ReLU); target network $Q_{\bar{\theta}}$ synced every $C = 250$ updates.
-- **Masked $\varepsilon$-greedy exploration** ($\varepsilon_{\text{start}}=1.0$, $\varepsilon_{\text{end}}=0.05$, $N_{\text{decay}}=\max(4000, 2E)$ in Gate 4):
-  $$\varepsilon(n) = \varepsilon_{\text{start}} + \min\!\left(1,\ \frac{n}{N_{\text{decay}}}\right)(\varepsilon_{\text{end}} - \varepsilon_{\text{start}}), \qquad a = \arg\max_{a' \in \mathcal{A}_{\text{valid}}(s)} Q_\theta(s, a')$$
-- **Masked Double DQN Bellman target:**
-  $$a^* = \arg\max_{a' \in \mathcal{A}_{\text{valid}}(s')} Q_\theta(s', a'), \qquad y = r + \gamma (1 - d)\cdot \mathbb{I}\!\big[\mathcal{A}_{\text{valid}}(s') \neq \varnothing\big]\cdot Q_{\bar{\theta}}(s', a^*)$$
-- **Huber (Smooth $L_1$) TD loss:**
-  $$\mathcal{L}(\theta) = \mathbb{E}_{(s,a,r,s',d,m') \sim \mathcal{D}}\!\Big[\operatorname{SmoothL1}\big(Q_\theta(s,a),\ y\big)\Big]$$
-  Optimized with Adam ($\text{lr}=10^{-3}$, weight decay $10^{-4}$), buffer $25{,}000$, warmup $500$, batch $64$, gradient norm clip $\|\nabla_\theta \mathcal{L}\|_2 \le 10.0$.
+- **Network:** MLP `36 → 64 → 64 → 8` (ReLU); target network `Q_target` synced every `C = 250` updates.
+- **Masked ε-greedy exploration** (`ε_start = 1.0`, `ε_end = 0.05`, `N_decay = max(4000, 2E)` in Gate 4):
 
-*Significance:* Decoupling action selection ($Q_\theta$) from evaluation ($Q_{\bar{\theta}}$) eliminates plain DQN overestimation bias (which causes risky over-submission under high $\lambda$); masking removes wasted illegal transitions; Huber loss + clipping stabilize learning across asymmetric penalties ($+1.0$ vs $-5.0$).
+```text
+ε(n) = ε_start + min(1, n / N_decay) · (ε_end − ε_start)
+
+a    = argmax_{a' ∈ A_valid(s)} Q_online(s, a')
+```
+
+- **Masked Double DQN Bellman target:**
+
+```text
+a* = argmax_{a' ∈ A_valid(s')} Q_online(s', a')
+
+y  = r + γ · (1 − d) · I[A_valid(s') ≠ ∅] · Q_target(s', a*)
+```
+
+- **Huber (Smooth L1) TD loss:**
+
+```text
+L(θ) = E_{(s, a, r, s', d, m') ~ D} [ SmoothL1( Q_online(s, a) − y ) ]
+```
+
+Optimized with Adam (`lr = 1e-3`, weight decay `1e-4`), buffer `25,000`, warmup `500`, batch `64`, gradient norm clip `‖∇L(θ)‖₂ ≤ 10.0`.
+
+*Significance:* Decoupling action selection (`Q_online`) from evaluation (`Q_target`) eliminates plain DQN overestimation bias (which causes risky over-submission under high λ); masking removes wasted illegal transitions; Huber loss + clipping stabilize learning across asymmetric penalties (`+1.0` vs `−5.0`).
 
 ### 4. Class-Balanced Validation Selection & Runtime Safety Gate
 *Sources:* `repoguard_v2/scripts/{run_gate3_real_eval.py, run_gate4_450_eval.py}`, `repoguard_v2/src/repoguard_v2/bugfix/controller_baselines.py`
 
-$$S_{\text{val}}(\pi) = \frac{1}{2}\!\left(\frac{1}{|\mathcal{V}_{\text{solv}}|}\sum_{r \in \mathcal{V}_{\text{solv}}} R_r \;+\; \frac{1}{|\mathcal{V}_{\text{unsolv}}|}\sum_{r \in \mathcal{V}_{\text{unsolv}}} R_r\right) \qquad (\text{fallback: overall mean if one set is empty})$$
+```text
+S_val(π) = 0.5 · ( mean(R on V_solvable) + mean(R on V_unsolvable) )
+           (fallback: overall mean if one set is empty)
 
-Selected checkpoint: $\arg\max_{e \in \mathcal{E},\; e > 0} S_{\text{val}}(\pi_e)$ — **never selects untrained episode 0 ($e = 0$)**.
+selected_checkpoint = argmax_{e ∈ E, e > 0} S_val(π_e)   (never selects untrained episode 0)
+```
 
-**`verify_pass` safety gate** (candidate thresholds $\lambda_{\min} \in \{\text{none}, 4.0, 1.0, 0.0\}$): when $\lambda \ge \lambda_{\min}$, forces `VERIFY_FIX` before `ANSWER_FIX`, and converts `ANSWER_FIX` to `ABSTAIN` if `verify_pass != 1`.
+**`verify_pass` safety gate** (candidate thresholds `λ_min ∈ {none, 4.0, 1.0, 0.0}`): when `λ ≥ λ_min`, forces `VERIFY_FIX` before `ANSWER_FIX`, and converts `ANSWER_FIX` to `ABSTAIN` if `verify_pass != 1`.
 
-*Significance:* Under class-imbalanced validation (Gate 4 val is $76.3\%$ unsolvable), raw mean reward scores trivial `always_abstain` positively ($+0.263$), causing untrained `ep=0` checkpoints to win. Under balanced scoring $S_{\text{val}}$, `always_abstain` always scores **$0.0$** regardless of skew ($0.5 \times 0.5 + 0.5 \times (-0.5) = 0$).
+*Significance:* Under class-imbalanced validation (Gate 4 val is `76.3%` unsolvable), raw mean reward scores trivial `always_abstain` positively (`+0.263`), causing untrained `ep=0` checkpoints to win. Under balanced scoring `S_val`, `always_abstain` always scores **`0.0`** regardless of skew (`0.5 × 0.5 + 0.5 × (−0.5) = 0`).
 
 ### 5. Hybrid Code Retrieval (BM25 + LSA + Symbol + Structural + RRF)
 *Sources:* `repoguard_v2/src/repoguard_v2/retrieval/{bm25.py, dense.py, structured.py, hybrid.py}`
 
-- **Okapi BM25** ($k_1 = 1.5$, $b = 0.75$):
-  $$\operatorname{BM25}(q, D) = \sum_{t \in \text{set}(q)} \operatorname{IDF}(t)\cdot\frac{f(t,D)(k_1+1)}{f(t,D)+k_1\!\left(1-b+b\cdot\frac{|D|}{\text{avgdl}}\right)}, \qquad \operatorname{IDF}(t)=\ln\!\left(1+\frac{N-n(t)+0.5}{n(t)+0.5}\right)$$
-- **Offline LSA dense similarity** ($k \le 128$ SVD components, L2-normalized rows):
-  $$w_{i,t} = (1+\ln \text{tf}_{i,t})\left(\ln\frac{1+N}{1+\text{df}_t}+1\right), \quad \mathbf{X}\approx\mathbf{U}_k\mathbf{\Sigma}_k\mathbf{V}_k^\top, \quad \operatorname{LSA}(q, D_i)=\mathbf{d}_i^\top\hat{\mathbf{q}}$$
-  *(Optional neural drop-in: `sentence-transformers/all-MiniLM-L6-v2`.)*
-- **Symbol & structural scores:** Exact match resolving to $h$ symbols scores $1/\sqrt{h}$; near-miss (`SequenceMatcher` $\ge 0.75$) scores $0.8 \cdot \text{sim}$; suppressed on `"callers"` intent. Call-graph scores: callers `1.0`, target `1.0`, callees `0.7`, parent class `0.5`, named file `0.4`, module imports `1.0`.
-- **Normalized Reciprocal Rank Fusion** ($k = 60$, deduplicating `#part1/#part2` windows):
-  $$\operatorname{RRF}(d) = \min\!\left(1.0,\ \frac{\sum_{m \in \mathcal{M}_{\text{active}}} 1/(k + \operatorname{rank}_m(d))}{|\mathcal{M}_{\text{active}}|/(k+1)}\right)$$
+- **Okapi BM25** (`k1 = 1.5`, `b = 0.75`):
 
-*Significance:* Pure-rank fusion combines unbounded BM25, $[-1,1]$ cosine similarity, and $[0,1]$ graph signals on a calibrated $[0,1]$ scale fed straight into DQN risk features (`retr_top1`, `retr_margin`).
+```text
+BM25(q, D) = Σ_{t ∈ set(q)} IDF(t) · [ f(t, D) · (k1 + 1) ] / [ f(t, D) + k1 · (1 − b + b · |D| / avgdl) ]
+
+IDF(t)     = ln( 1 + (N − n(t) + 0.5) / (n(t) + 0.5) )
+```
+
+- **Offline LSA dense similarity** (`k ≤ 128` SVD components, L2-normalized rows):
+
+```text
+w_{i,t}    = (1 + ln(tf_{i,t})) · ( ln((1 + N) / (1 + df_t)) + 1 )
+X          ≈ U_k · Σ_k · V_kᵀ
+LSA(q, Di) = d_i · q̂    (cosine similarity in normalized k-dim space)
+```
+
+*(Optional neural drop-in: `sentence-transformers/all-MiniLM-L6-v2`.)*
+- **Symbol & structural scores:** Exact match resolving to `h` symbols scores `1 / √h`; near-miss (`SequenceMatcher ≥ 0.75`) scores `0.8 × sim`; suppressed on `"callers"` intent. Call-graph scores: callers `1.0`, target `1.0`, callees `0.7`, parent class `0.5`, named file `0.4`, module imports `1.0`.
+- **Normalized Reciprocal Rank Fusion** (`k = 60`, deduplicating `#part1/#part2` windows):
+
+```text
+RRF(d) = min( 1.0,  [ Σ_{m ∈ M_active} 1 / (k + rank_m(d)) ] / [ |M_active| / (k + 1) ] )
+```
+
+*Significance:* Pure-rank fusion combines unbounded BM25, `[−1, 1]` cosine similarity, and `[0, 1]` graph signals on a calibrated `[0, 1]` scale fed straight into DQN risk features (`retr_top1`, `retr_margin`).
 
 ### 6. "Did You Mean" Suggestion Engine
 *Source:* `repoguard_v2/src/repoguard_v2/bugfix/did_you_mean.py`
 
-For unresolved symbol $q$ and production symbol $s$ (tests/docs excluded):
+For unresolved symbol `q` and production symbol `s` (tests/docs excluded):
 
-$$S_{\text{name}}(q,s)=\max\!\big(\operatorname{SeqRatio}(\text{tail}(q), s_{\text{name}}),\ \operatorname{SeqRatio}(\text{flat}(q), \text{flat}(s_{\text{name}}))\big), \qquad S_{\text{sem}}(q,s)=\frac{\mathbf{v}_q\cdot\mathbf{v}_s}{\|\mathbf{v}_q\|_2\|\mathbf{v}_s\|_2}$$
+```text
+S_name(q, s) = max( SeqRatio(tail(q), s_name),  SeqRatio(flat(q), flat(s_name)) )
 
-$$S_{\text{comb}}(q,s)=\max\!\big(0.65\,S_{\text{name}}+0.35\,S_{\text{sem}},\ 0.90\,S_{\text{name}},\ 0.85\,S_{\text{sem}}\big) \ge 0.48$$
+S_sem(q, s)  = (v_q · v_s) / ( ‖v_q‖₂ · ‖v_s‖₂ )
 
-*Significance:* The `max(...)` safeguard lets 1-char typos on undocumented functions pass threshold via `0.90 S_name`, while conceptual matches surface renamed helpers via `0.85 S_sem`; always requires explicit user confirmation (max 3 candidates).
+S_comb(q, s) = max( 0.65 · S_name + 0.35 · S_sem,  0.90 · S_name,  0.85 · S_sem )  ≥  0.48
+```
+
+*Significance:* The `max(...)` safeguard lets 1-char typos on undocumented functions pass threshold via `0.90 · S_name`, while conceptual matches surface renamed helpers via `0.85 · S_sem`; always requires explicit user confirmation (max 3 candidates).
 
 ### 7. Live Spectrum-Based Fault Localization (SBFL)
 *Source:* `repoguard_v2/src/repoguard_v2/bugfix/live_sbfl.py`
 
-From call-only `sys.settrace` pytest coverage ($e_f$ failing tests calling $f$, $e_p$ passing tests calling $f$, total failing $F$, total passing $P$, $n_f = \max(0, F-e_f)$):
+From call-only `sys.settrace` pytest coverage (`e_f` failing tests calling `f`, `e_p` passing tests calling `f`, total failing `F`, total passing `P`, `n_f = max(0, F − e_f)`):
 
 | Formula | Equation | Status |
 | :--- | :--- | :--- |
-| **Ochiai** | $\dfrac{e_f}{\sqrt{F\cdot(e_f+e_p)}}$ | **Default** |
-| **Tarantula** | $\dfrac{e_f/F}{(e_f/F)+(e_p/P)}$ | Supported |
-| **DStar ($*\in\{2,3\}$)** | $\dfrac{e_f^*}{e_p+n_f}$ | Supported |
-| **Jaccard** | $\dfrac{e_f}{e_f+n_f+e_p}$ | Supported |
+| **Ochiai** | `e_f / √( F · (e_f + e_p) )` | **Default** |
+| **Tarantula** | `(e_f / F) / ( (e_f / F) + (e_p / P) )` | Supported |
+| **DStar (`* ∈ {2, 3}`)** | `e_f^* / (e_p + n_f)` | Supported |
+| **Jaccard** | `e_f / (e_f + n_f + e_p)` | Supported |
 
-*Significance:* Pinpoints faulty internal helpers executed by failing tests in $O(\text{calls})$ with zero extra dependencies when text retrieval misses them.
+*Significance:* Pinpoints faulty internal helpers executed by failing tests in `O(calls)` with zero extra dependencies when text retrieval misses them.
 
 ### 8. Statistical Metrics & Value of Information
 *Sources:* `repoguard_v2/src/repoguard_v2/bugfix/diversity.py`, `repoguard_v2/scripts/run_gate4_450_eval.py`
 
-- **Non-parametric Bootstrap 95% CI** ($B = 1000$, seed `0`): $[Q_{0.025}(\bar{r}^*),\, Q_{0.975}(\bar{r}^*)]$ — no normality assumption for multimodal rewards.
+- **Non-parametric Bootstrap 95% CI** (`B = 1000`, seed `0`): `[ Q_0.025(r̄*),  Q_0.975(r̄*) ]` — no normality assumption for multimodal rewards.
 - **Oracle Diversity / Value-of-Information Gap:**
-  $$\Delta_{\text{VoI}}(\lambda) = \frac{1}{n}\sum_{i=1}^{n}\max_{\pi\in\Pi_{\le 4}} R_\lambda(\pi,c_i) - \max_{\bar{\pi}\text{ fixed}}\frac{1}{n}\sum_{i=1}^{n} R_\lambda(\bar{\pi},c_i)$$
-  In Gate 4 ($\lambda=1.0$): $\Delta_{\text{VoI}} = 0.6824 - 0.0477 = \mathbf{+0.6347}$ across 18 distinct oracle sequences.
+
+```text
+Δ_VoI(λ) = (1 / n) · Σ_{i=1..n} max_{π ∈ Π_{≤4}} R_λ(π, c_i)  −  max_{π̄ fixed} (1 / n) · Σ_{i=1..n} R_λ(π̄, c_i)
+```
+
+In Gate 4 (`λ = 1.0`): `Δ_VoI = 0.6824 − 0.0477 = +0.6347` across 18 distinct oracle sequences.
 
 ---
 
@@ -272,7 +333,7 @@ From call-only `sys.settrace` pytest coverage ($e_f$ failing tests calling $f$, 
 
 ![RepoGuard Cross-Version Progress](repoguard_v2/outputs/bugfix_gate4_450_balanced/plots/00_version_progress.png)
 
-| Version | Task & Corpus | Model / Prompt | Key Change | Headline Result ($\lambda = 1.0$ unless noted) | Status |
+| Version | Task & Corpus | Model / Prompt | Key Change | Headline Result (λ = 1.0 unless noted) | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **v2 (Code-QA)** | 90 test QA items (353 total) | `Qwen2.5-Coder-3B:nf4` | Risk-conditioned DQN over AST claim checks & abstention | DQN: 54.9% cov, 8.4% halluc., **+0.403** (RAG: 35.1%, +0.094; Rule: 0.0%, +0.431) | Earlier task |
 | **v3 Gate 1 (3B / 7B v1)** | 32 pilot bugs | `Qwen-3B` vs `7B` (`v1`) | Pivot to executable bug fixing with hidden tests | 3B: **6.25% fixed (2/32)**, **53.1% malformed** · 7B v1: **18.75% fixed (6/32)**, **18.8% malformed** | Archived |
@@ -290,7 +351,7 @@ From call-only `sys.settrace` pytest coverage ($e_f$ failing tests calling $f$, 
 3. **Gate 2 & Exact Evidence Ladder:** 18 distinct oracle sequences with a `+0.6347` VoI gap prove no single fixed script is optimal across bugs.
 4. **Gate 3 Legacy → Exact:** Eliminating replay fallback leakage (`_fallback_keys()`), test-file leakage in `DidYouMeanEngine`, and optimistic `SUGGEST` acceptance restored true diversity (`6 → 15` seqs); adding the runtime `verify_pass` gate cut wrong fixes from `7.3–10.1%` to `0.0–0.4%`.
 5. **Gate 3 Exact → Gate 4 Initial:** Scaling 5 → 14 repos separated DQN cleanly above `rule_based` in LOPO (`+0.260` vs `+0.155`), while exposing objective hacking on the unsolvable-skewed standard validation split (`2/5` seeds collapsed to `always_abstain` at `ep=0`).
-6. **Gate 4 Initial → Gate 4 Balanced:** Replacing raw mean val reward with class-balanced $S_{\text{val}}$ and excluding `ep=0` dropped collapses from `2/5 → 0/5`, lifting standard-split DQN from `37.6%` (`+0.130`) to **`67.7%` (`+0.296`, `0/870` wrong)** in `4.09` vs `5.22` steps.
+6. **Gate 4 Initial → Gate 4 Balanced:** Replacing raw mean val reward with class-balanced `S_val` and excluding `ep=0` dropped collapses from `2/5 → 0/5`, lifting standard-split DQN from `37.6%` (`+0.130`) to **`67.7%` (`+0.296`, `0/870` wrong)** in `4.09` vs `5.22` steps.
 7. **Frozen Benchmark → Live Pipeline:** Adds complete-function context, source-first retrieval, callee-first related code, safe section trimming, whole-line `SEARCH/REPLACE` (`bugfix-live-edit-v1`), and tests-first SBFL (Ochiai) tracing for real multi-file projects — without touching `bugfix-v2`, benchmark data, or DQN weights.
 
 ---
@@ -303,7 +364,7 @@ From call-only `sys.settrace` pytest coverage ($e_f$ failing tests calling $f$, 
 
 ### Held-Out Test Split (Standard split, 5 seeds)
 
-| Policy | $\lambda$ | Fix precision | Solvable fixed | Unsolv declined | Wrong fixes | Avg steps | Mean reward [95% CI] |
+| Policy | λ | Fix precision | Solvable fixed | Unsolv declined | Wrong fixes | Avg steps | Mean reward [95% CI] |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **DQN (safety gate all)** | 0.5 | 100.0% (313/313) | 67.3% (313/465) | 405/405 | 0/870 | 4.04 | **+0.2955** [0.2581, 0.3298] |
 | **DQN (safety gate all)** | 1.0 | 100.0% (315/315) | 67.7% (315/465) | 405/405 | 0/870 | 4.09 | **+0.2963** [0.2592, 0.3299] |
@@ -319,7 +380,7 @@ From call-only `sys.settrace` pytest coverage ($e_f$ failing tests calling $f$, 
 
 ### 14-Fold Leave-One-Project-Out (3 seeds / fold; fold gates: `8 all`, `2 strict_only`, `4 none`)
 
-| Policy | $\lambda$ | Fix precision | Solvable fixed | Unsolv declined | Wrong fixes | Avg steps | Mean reward [95% CI] |
+| Policy | λ | Fix precision | Solvable fixed | Unsolv declined | Wrong fixes | Avg steps | Mean reward [95% CI] |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **DQN (val-selected gate)** | 0.5 | 86.4% (401/464) | 66.8% (401/600) | 580/633 | 63/1233 | 3.96 | **+0.2631** [0.2294, 0.2963] |
 | **DQN (val-selected gate)** | 1.0 | 87.2% (390/447) | 65.0% (390/600) | 585/633 | 57/1233 | 3.92 | **+0.2384** [0.2046, 0.2716] |
@@ -354,7 +415,7 @@ Always label which denominator is quoted (~46.6% of held-out test cases are empi
 1. **Post-hoc `verify_pass` safety gate:** Idea added after inspecting earlier (fallback-affected) Gate 3 test results; mode/threshold selected strictly on validation projects in Gate 3 Exact and Gate 4.
 2. **Post-hoc balanced validation selection & ep-0 exclusion:** Added after inspecting the earlier Gate 4 test results and observing that 2 of 5 standard-split seeds collapsed to always-abstain at episode 0 on the `itsdangerous`-skewed validation split.
 3. **Validation repo anomaly (`itsdangerous`):** In the saved Gate 4 outcomes, `itsdangerous` has `0/31` solvable cases due to pytest collection/import errors (`80` visible and `66` hidden slots). Balanced scoring mitigates its class-imbalance bias on validation, not the missing test dependency.
-4. **LOPO fold gates & hidden-test failures:** LOPO selected gates per fold (`8 all`, `2 strict_only`, `4 none`), so `dqn_val_selected_gate` has non-zero wrong fixes (`57/1233` = `4.6%` at $\lambda=1.0$). `rule_based (gate=all)` also retains `12/411` (`2.9%`) wrong fixes in LOPO from patches that passed visible tests yet failed held-back hidden tests.
+4. **LOPO fold gates & hidden-test failures:** LOPO selected gates per fold (`8 all`, `2 strict_only`, `4 none`), so `dqn_val_selected_gate` has non-zero wrong fixes (`57/1233` = `4.6%` at `λ = 1.0`). `rule_based (gate=all)` also retains `12/411` (`2.9%`) wrong fixes in LOPO from patches that passed visible tests yet failed held-back hidden tests.
 5. **Live pipeline separation:** `bugfix-live-edit-v1` + SBFL was verified on reproduction bugs (`validators`), not yet re-benchmarked across the 411-case Gate 4 corpus.
 
 ---
