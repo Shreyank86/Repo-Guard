@@ -55,6 +55,25 @@ OUTCOMES_PATH = DATA_DIR / "real_outcomes_bugfix-v2_qwen7b.jsonl"
 OUT_DIR = Path(__file__).resolve().parents[1] / "outputs" / "bugfix_gate3"
 
 
+def balanced_val_score(recs: list) -> tuple[float, float, float, float]:
+    """Return ``(balanced_score, mean_all, mean_solvable, mean_unsolvable)``.
+
+    Scores each checkpoint as ``0.5 * (mean_solvable + mean_unsolvable)`` when
+    both classes are present, preventing validation splits skewed toward
+    unsolvable cases from rewarding an always-abstain policy.
+    """
+    if not recs:
+        return 0.0, 0.0, 0.0, 0.0
+    all_r = [float(r.reward) for r in recs]
+    solv_r = [float(r.reward) for r in recs if not r.unsolvable]
+    unsolv_r = [float(r.reward) for r in recs if r.unsolvable]
+    mean_all = float(np.mean(all_r))
+    mean_solv = float(np.mean(solv_r)) if solv_r else mean_all
+    mean_unsolv = float(np.mean(unsolv_r)) if unsolv_r else mean_all
+    bal = 0.5 * (mean_solv + mean_unsolv) if (solv_r and unsolv_r) else mean_all
+    return bal, mean_all, mean_solv, mean_unsolv
+
+
 def train_dqn(
     train_tables: list[BugFixOutcomeTable],
     val_tables: list[BugFixOutcomeTable],
@@ -71,19 +90,23 @@ def train_dqn(
     agent = DQNAgent(tr_env.obs_dim, tr_env.n_actions, local_cfg, seed=seed)
     lambdas = local_cfg["rl"]["lambda_grid"]
 
-    def _eval_val() -> tuple[float, float]:
+    def _eval_val() -> tuple[float, float, float, float, float]:
         recs = [
             run_bugfix_episode(va_env, lambda o, m, _e: agent.act(o, m, greedy=True), vt, lam)
             for vt in val_tables
             for lam in lambdas
         ]
-        abs_share = sum(1 for r in recs if r.outcome.startswith("abstain")) / len(recs)
-        return float(np.mean([r.reward for r in recs])), abs_share
+        bal, mean_all, mean_solv, mean_unsolv = balanced_val_score(recs)
+        abs_share = sum(1 for r in recs if r.outcome.startswith("abstain")) / len(recs) if recs else 0.0
+        return bal, mean_all, mean_solv, mean_unsolv, abs_share
 
-    best_score, init_abs = _eval_val()
-    best_state = copy.deepcopy(agent.state_dict())
+    # Evaluate untrained episode 0 for diagnostics only — NEVER select it.
+    init_score, init_mean_all, _init_solv, _init_unsolv, init_abs = _eval_val()
+    best_score = -float("inf")
+    best_metrics = (0.0, 0.0, 0.0, 0.0)
+    best_state: dict[str, Any] | None = None
     best_ep = 0
-    collapse_any = init_abs >= 0.95
+    collapse_any = False
 
     for ep in range(1, episodes + 1):
         obs = tr_env.reset()
@@ -96,23 +119,34 @@ def train_dqn(
             agent.update()
             obs = obs2
         if ep % eval_every == 0 or ep == episodes:
-            score, abs_s = _eval_val()
+            score, mean_all, mean_solv, mean_unsolv, abs_s = _eval_val()
             if abs_s >= 0.95:
                 collapse_any = True
             if score > best_score:
                 best_score = score
+                best_metrics = (score, mean_all, mean_solv, mean_unsolv)
                 best_state = copy.deepcopy(agent.state_dict())
                 best_ep = ep
 
+    if best_state is None:
+        raise RuntimeError(f"train_dqn produced no trained checkpoint (episodes={episodes})")
     agent.load_state_dict(best_state)
-    _, final_abs = _eval_val()
+    final_bal, final_mean_all, final_solv, final_unsolv, final_abs = _eval_val()
     return agent, {
         "seed": seed,
-        "best_val_reward": round(best_score, 4),
+        "selection_metric": "balanced_solvable_unsolvable",
+        "best_val_reward": round(final_bal, 4),
+        "best_val_balanced_score": round(final_bal, 4),
+        "best_val_mean_reward": round(final_mean_all, 4),
+        "best_val_solvable_reward": round(final_solv, 4),
+        "best_val_unsolvable_reward": round(final_unsolv, 4),
         "best_ep": best_ep,
+        "init_val_reward": round(init_score, 4),
+        "init_val_mean_reward": round(init_mean_all, 4),
         "init_abstain_share": round(init_abs, 3),
         "final_abstain_share": round(final_abs, 3),
-        "collapse_flagged": collapse_any,
+        "collapse_flagged": bool(collapse_any or final_abs >= 0.95),
+        "selected_collapsed": bool(final_abs >= 0.95),
     }
 
 

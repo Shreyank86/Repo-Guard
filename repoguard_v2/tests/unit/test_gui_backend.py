@@ -81,6 +81,19 @@ def test_gate3_endpoint_serves_exact_report(tmp_path: Path) -> None:
     assert "rule_gated_supp" in body
 
 
+def test_gate4_endpoint_serves_balanced_report(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    res = client.get("/api/v3/benchmarks/gate4")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["provenance"]["provenance"] == "REAL_QWEN7B_EXACT_ZERO_FALLBACK_GATE4"
+    assert body["selection_metric"] == "balanced_solvable_unsolvable"
+    assert body["episode_zero_excluded"] is True
+    assert "post_hoc_disclosure" in body
+    assert body["n_unique_cases"] == 411
+    assert body["n_repos"] == 14
+
+
 def test_router_intents() -> None:
     assert route_message("hello there", has_project=False) == "general"
     assert route_message("Fix apply_discount returning negative total", has_project=True) == "bugfix"

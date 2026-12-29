@@ -9,6 +9,7 @@ Endpoints under ``/api/v3``:
 * ``POST /api/v3/sessions/{sid}/respond``     answer ASK or confirm/reject SUGGEST in place
 * ``POST /api/v3/demo/compare``               compare DQN, rule_based, and search_test_verify on one case
 * ``GET  /api/v3/benchmarks/gate3``           committed real Qwen-7B Gate 3 summary JSON (provenance-labelled)
+* ``GET  /api/v3/benchmarks/gate4``           real Qwen-7B Gate 4 (balanced val selection) summary JSON
 """
 
 from __future__ import annotations
@@ -178,5 +179,13 @@ def build_v3_router(service: BugFixService | None = None) -> APIRouter:
         if supp_path.is_file():
             out["rule_gated_supp"] = json.loads(supp_path.read_text(encoding="utf-8"))
         return out
+
+    @router.get("/benchmarks/gate4")
+    def gate4_benchmarks():
+        base = Path(__file__).resolve().parents[3] / "outputs" / "bugfix_gate4_450_balanced"
+        report_path = base / "gate4_450_qwen7b_report.json"
+        if not report_path.is_file():
+            raise HTTPException(404, "Gate 4 balanced benchmark report not found.")
+        return json.loads(report_path.read_text(encoding="utf-8"))
 
     return router

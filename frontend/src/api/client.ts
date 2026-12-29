@@ -134,6 +134,7 @@ export const api = {
   getAnalytics: () => req<AnalyticsData>(`${BASE}/analytics`),
 
   getGate3Benchmarks: () => req<Record<string, unknown>>('/api/v3/benchmarks/gate3'),
+  getGate4Benchmarks: () => req<Record<string, unknown>>('/api/v3/benchmarks/gate4'),
 
   async streamMessage(
     chatId: string,
