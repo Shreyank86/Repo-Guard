@@ -69,9 +69,9 @@ REPO_RECIPES: dict[str, dict[str, Any]] = {
         "sources": ["toolz/itertoolz.py", "toolz/dicttoolz.py"],
         "timeout_s": 10.0,
     },
-    "humanize": {
-        "targets": ["tests/test_number.py", "tests/test_filesize.py"],
-        "sources": ["src/humanize/number.py", "src/humanize/filesize.py"],
+    "boltons": {
+        "targets": ["tests/test_dictutils.py", "tests/test_iterutils.py", "tests/test_strutils.py"],
+        "sources": ["boltons/dictutils.py", "boltons/iterutils.py", "boltons/strutils.py"],
         "timeout_s": 10.0,
     },
     "python-slugify": {
@@ -110,19 +110,15 @@ REPO_RECIPES: dict[str, dict[str, Any]] = {
         "sources": ["src/semver/version.py"],
         "timeout_s": 10.0,
     },
-    "packaging": {
-        "targets": ["tests/test_version.py", "tests/test_specifiers.py", "tests/test_utils.py"],
-        "sources": [
-            "src/packaging/version.py",
-            "src/packaging/specifiers.py",
-            "src/packaging/utils.py",
-        ],
-        "timeout_s": 12.0,
+    "jmespath": {
+        "targets": ["tests/test_parser.py", "tests/test_functions.py"],
+        "sources": ["jmespath/parser.py", "jmespath/functions.py", "jmespath/lexer.py"],
+        "timeout_s": 10.0,
     },
-    "more-itertools": {
-        "targets": ["tests/test_more.py", "tests/test_recipes.py"],
-        "sources": ["more_itertools/more.py", "more_itertools/recipes.py"],
-        "timeout_s": 12.0,
+    "blinker": {
+        "targets": ["tests/test_signals.py"],
+        "sources": ["src/blinker/base.py"],
+        "timeout_s": 10.0,
     },
     "click": {
         "targets": ["tests/test_utils.py", "tests/test_types.py", "tests/test_formatting.py"],
@@ -208,19 +204,20 @@ def main() -> None:
         split = entry["split"]
         cache_file = per_repo_dir / f"{name}.jsonl"
 
-        # 1. Resume from per-repo cache if already harvested
+        # 1. Resume from per-repo cache if already harvested (skip empty failed caches so they retry)
         if cache_file.is_file():
             cached = _dedup_cases(load_cases(cache_file))
-            all_cases.extend(cached)
-            repo_stats[name] = {
-                "split": split,
-                "commit": entry["commit"],
-                "n_bugs": len(cached),
-                "n_multi_test": sum(1 for c in cached if c.hidden_tests),
-                "source": "per_repo_cache",
-            }
-            print(f"[cache hit] {name}: {len(cached)} cases (total so far: {len(all_cases)})", flush=True)
-            continue
+            if cached:
+                all_cases.extend(cached)
+                repo_stats[name] = {
+                    "split": split,
+                    "commit": entry["commit"],
+                    "n_bugs": len(cached),
+                    "n_multi_test": sum(1 for c in cached if c.hidden_tests),
+                    "source": "per_repo_cache",
+                }
+                print(f"[cache hit] {name}: {len(cached)} cases (total so far: {len(all_cases)})", flush=True)
+                continue
 
         # 2. Seed from existing Gate 3 cases (never re-harvest those 5 repos)
         if name in gate3_by_repo:

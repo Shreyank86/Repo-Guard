@@ -406,6 +406,8 @@ def run_pytest_in_dir(
         exe,
         "-m",
         "pytest",
+        "-o",
+        "addopts=",
         "-q",
         "--no-header",
         "--tb=short",
