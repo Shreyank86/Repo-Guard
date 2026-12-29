@@ -77,12 +77,17 @@ def _sse(event: str, payload: dict[str, Any]) -> str:
 class GuiRuntime:
     """Owns DB, ProjectStore, ModelHost, LiveBugFixRunner, and active cancellation flags."""
 
-    def __init__(self, data_dir: Path | None = None, host: ModelHost | None = None) -> None:
+    def __init__(
+        self,
+        data_dir: Path | None = None,
+        host: ModelHost | None = None,
+        demo_dir: Path | None = None,
+    ) -> None:
         self.data_dir = data_dir or Path(os.getenv("RG_DATA", PROJECT_ROOT / "outputs" / "gui"))
         self.cfg = load_config()
         self.db = RepoGuardDB(self.data_dir / "repoguard.db")
         self.projects = ProjectStore(self.data_dir, self.db, self.cfg)
-        self.runner = LiveBugFixRunner(PROJECT_ROOT / "outputs" / "demo", retrieval_cfg=self.cfg)
+        self.runner = LiveBugFixRunner(demo_dir or (PROJECT_ROOT / "outputs" / "demo"), retrieval_cfg=self.cfg)
         self._stop_lock = threading.Lock()
         self._stops: dict[str, threading.Event] = {}
 

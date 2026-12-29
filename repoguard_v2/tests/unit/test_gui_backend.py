@@ -38,7 +38,7 @@ def _make_zip(files: dict[str, str]) -> bytes:
 
 def _make_client(tmp_path: Path) -> TestClient:
     app = FastAPI()
-    rt = GuiRuntime(data_dir=tmp_path, host=SimulatedHost(delay_s=0.0))
+    rt = GuiRuntime(data_dir=tmp_path, host=SimulatedHost(delay_s=0.0), demo_dir=tmp_path / "no_ckpt")
     app.include_router(build_gui_router(rt))
     app.include_router(build_v3_router())
     return TestClient(app)
@@ -162,13 +162,22 @@ def test_chat_flow_no_raw_tagged_streaming_and_analytics(tmp_path: Path) -> None
     assert not any(ev == "error" for ev, _ in events)
     results = [d for ev, d in events if ev == "result"]
     assert len(results) == 1
-    if results[0]["status"] == "waiting_user":
-        res2 = client.post(
-            f"/api/gui/chats/{chat['id']}/messages",
-            json={"content": "apply_discount(100, 120) returns -20 instead of 0"},
-        )
-        events.extend(_parse_sse(res2.text))
+    guard = 0
+    while results[-1]["status"] == "waiting_user" and guard < 4:
+        guard += 1
+        prompts = [d for ev, d in events if ev == "prompt"]
+        last_prompt = prompts[-1] if prompts else {}
+        if last_prompt.get("kind") == "suggest" and last_prompt.get("candidates"):
+            payload = {"confirmed_symbol": last_prompt["candidates"][0]["qualname"]}
+        else:
+            payload = {"content": "apply_discount(100, 120) returns -20 instead of 0"}
+        res2 = client.post(f"/api/gui/chats/{chat['id']}/messages", json=payload)
+        assert res2.status_code == 200
+        next_events = _parse_sse(res2.text)
+        assert not any(ev == "error" for ev, _ in next_events)
+        events.extend(next_events)
         results = [d for ev, d in events if ev == "result"]
+    assert results[-1]["status"] != "waiting_user"
     assert results[-1]["outcome_badge"] in ("not_verified", "declined")
     token_text = "".join(d.get("text", "") for ev, d in events if ev == "token")
     assert "STATUS:" not in token_text
