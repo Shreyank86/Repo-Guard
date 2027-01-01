@@ -500,7 +500,7 @@ Repo-Guard/
 └── README.md                                # Single authoritative guide (this file)
 ```
 
-*Archived locally via `.gitignore` (not tracked in clean clones):* earlier superseded benchmark folders (`bugfix_gate2/`, `bugfix_gate3/`, `bugfix_gate4_450/`), intermediate caches (`cache/`), runtime GUI DB/uploads (`outputs/gui/`), local checkpoints (`outputs/demo/`), legacy v2 datasets/docs (`docs/results_qwen/`, `docs/results.md`, `docs/paper/`, etc.), old notebooks/scripts, and planning drafts.
+*Included in repository:* all benchmark versions and archived outputs (`bugfix_gate2/`, `bugfix_gate3/`, `bugfix_gate3_exact/`, `bugfix_gate4_450/`, `bugfix_gate4_450_balanced/` incl. `cache/`, `bugfix_pilot/`), small DQN demo/seed checkpoints (`outputs/demo/*.pt`, `cache/*.pt`), legacy v2 datasets/docs/PDFs (`docs/results_qwen/`, `docs/results.md`, `docs/paper/`, etc.), scripts, notebooks, and planning drafts. *Only environment, secret, cache, and runtime files remain in `.gitignore`* (`.env`, `.venv/`, `node_modules/`, `dist/`, `__pycache__/`, `data/repos/`, `data/indexes/`, `outputs/runs/`, `outputs/workspace/`, `outputs/gui/`, `.vscode/`, `.agents/`).
 
 ---
 
