@@ -1,9 +1,17 @@
 .venv/
 __pycache__/
 *.egg-info/
-# Large or regenerable artifacts. Small manifests are kept.
+
+# Large or regenerable caches & external clones (do not commit)
 data/repos/
 data/indexes/
 outputs/runs/
 outputs/workspace/
-outputs/demo/
+
+# Runtime local GUI database and user-uploaded projects (may contain local settings/tokens)
+outputs/gui/
+
+# Keep small DQN benchmark & demo checkpoints (~60 KB each) despite root *.pt ignore
+!outputs/demo/*.pt
+!outputs/bugfix_gate4_450/cache/*.pt
+!outputs/bugfix_gate4_450_balanced/cache/*.pt
